@@ -237,8 +237,19 @@ describe('viewer: Claude sees what it drew', () => {
 });
 
 describe('viewer: older cards step back', () => {
-  const stamped = (createdAt: number, seq: number) => ({ ...CARD, createdAt, seq });
+  const stamped = (createdAt: number, seq: number, diagramKey = 'document/page/frame') => ({ ...CARD, createdAt, seq, diagramKey });
   const isSuperseded = (card: Awaited<ReturnType<typeof mount>>) => card.window.document.documentElement.classList.contains('superseded');
+
+  it('keeps separate diagrams and unkeyed hosted cards visible', async () => {
+    const first = await mount({}, { toolInfo: { id: 'a' } });
+    const second = await mount({}, { toolInfo: { id: 'b' } });
+    const hosted = await mount({}, { toolInfo: { id: 'c' } });
+    first.result(stamped(1000, 1));
+    second.result(stamped(2000, 2, 'document/other-page/frame'));
+    hosted.result({ ...CARD, createdAt: 3000, seq: 3 });
+    await wait(20);
+    expect([isSuperseded(first), isSuperseded(second), isSuperseded(hosted)]).toEqual([false, false, false]);
+  });
 
   it('greys out the older card, whichever mounts first (a reloaded chat mounts lazily)', async () => {
     const older = await mount({}, { toolInfo: { id: 'tool-1' } });

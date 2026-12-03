@@ -30,6 +30,7 @@
     ],
     "websiteURL": "https://openflowkit.com/",
     "defaultPrompt": [
+      "$openflowkit",
       "Draw the architecture of this repository."
     ],
     "composerIcon": "./assets/logo.svg",

@@ -51,7 +51,7 @@
 <body>
 <header>
   <h1 id="title">Diagram</h1>
-  <span id="badge" title="A newer diagram was drawn later in this conversation." hidden>Earlier version</span>
+  <span id="badge" title="A newer revision of this diagram is available." hidden>Earlier version</span>
   <span id="drawing" aria-hidden="true" hidden></span>
   <span id="meta"></span>
   <button id="open" class="primary" type="button">Open in OpenFlowKit</button>
@@ -341,20 +341,27 @@
   }
 
   // --- Older cards step back (Claude's instance-supersession pattern) ----------------------------
-  // Every card of this connector in one conversation shares the iframe origin, so a BroadcastChannel reaches them all.
-  // The server stamps each card {createdAt, seq}; a card that hears of a newer one greys out and stops talking to the model.
-  const election = { id: null, key: null, peers: new Map(), channel: null };
+  // Cards on the same origin elect the newest revision only within the same diagram.
+  const election = { id: null, key: null, diagramKey: null, peers: new Map(), channel: null };
   let superseded = false;
   /** Newer = later createdAt, then higher seq, then the larger instance id (so two cards never both win). */
   const isNewer = (other, mine, myId) => other.createdAt !== mine.createdAt ? other.createdAt > mine.createdAt
     : other.seq != null && mine.seq != null && other.seq !== mine.seq ? other.seq > mine.seq
     : String(other.id) > String(myId);
   function joinElection(sc) {
-    if (!Number.isFinite(sc.createdAt) || typeof BroadcastChannel !== 'function') return;
+    const diagramKey = typeof sc.diagramKey === 'string' && sc.diagramKey ? sc.diagramKey : null;
+    if (election.diagramKey !== diagramKey) {
+      election.channel?.close();
+      election.channel = null;
+      election.diagramKey = diagramKey;
+      election.peers.clear();
+      recount();
+    }
+    if (!diagramKey || !Number.isFinite(sc.createdAt) || typeof BroadcastChannel !== 'function') return;
     if (election.id === null) election.id = (crypto.randomUUID && crypto.randomUUID()) || String(Math.random()).slice(2);
     election.key = { createdAt: sc.createdAt, seq: Number.isFinite(sc.seq) ? sc.seq : null };
     if (!election.channel) {
-      election.channel = new BroadcastChannel('openflowkit-card');
+      election.channel = new BroadcastChannel(`openflowkit-card:${diagramKey}`);
       election.channel.onmessage = (event) => {
         const peer = event.data;
         if (!peer || peer.id === election.id || !Number.isFinite(peer.createdAt) || !election.key) return;

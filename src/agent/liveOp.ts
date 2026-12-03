@@ -92,10 +92,11 @@ export async function runLiveAgentOp(current: () => LiveAgentSession, name: stri
   const writes = CAPABILITY_MANIFEST.find(({ action }) => action === name)?.writes ?? null;
   if (writes === 'threads' && session.readOnly) throw new Error(READ_ONLY_REFUSAL);
   const drawing = writes === 'diagram';
+  const drawsOnNewPage = name === 'create_diagram' && typeof (input as { newPageName?: unknown } | null)?.newPageName === 'string';
   const locked = session.lockedPageId ?? null;
   let opened = false;
   // A change for the repo map lands on its drawing, which the person sees first (as Canvas opens it); reads stay on the map.
-  if (drawing && locked !== null && pageId === locked) {
+  if (drawing && !drawsOnNewPage && locked !== null && pageId === locked) {
     opened = session.openDrawing?.() ?? false;
     if (!opened || session.readOnly) throw new Error(session.readOnly ? READ_ONLY_REFUSAL : REPO_MAP_REFUSAL);
     const drawn = await shown(current, showsDrawingOf(locked));
@@ -127,14 +128,22 @@ export async function runLiveAgentOp(current: () => LiveAgentSession, name: stri
   if (!outcome.command) return { output: outcome.output, command: null };
   stopIfAborted(signal);
   let now = current();
-  if (now.readOnly || (now.lockedPageId ?? null) === pageId) throw new Error(now.readOnly ? READ_ONLY_REFUSAL : REPO_MAP_REFUSAL);
+  const inserted = outcome.command.kind === 'insert-page' ? outcome.command.page.id : null;
+  if (now.readOnly || (!inserted && (now.lockedPageId ?? null) === pageId)) throw new Error(now.readOnly ? READ_ONLY_REFUSAL : REPO_MAP_REFUSAL);
+  if (inserted && now.document?.id !== document.id) throw new Error('The editor switched documents before the new page could be drawn.');
   // A change for a page that is not on screen shows that page first, so it never happens out of sight.
-  if (pageId !== now.pageId && now.showPage) {
+  if (!inserted && pageId !== now.pageId && now.showPage) {
     now.showPage(pageId);
     now = await shown(current, (session) => session.pageId === pageId) ?? current();
   }
   const before = now.document;
   if (now.commit(outcome.command) === false) throw new Error(READ_ONLY_REFUSAL);
+  if (inserted) {
+    pageId = inserted;
+    const ready = await shown(current, (session) => session.document?.id === document.id && session.document.pages.some(({ id }) => id === inserted));
+    ready?.showPage?.(inserted);
+    now = ready?.showPage ? await shown(current, (session) => session.pageId === inserted) ?? current() : current();
+  }
   // A caller that waits for the document to change (WebMCP) saw it change already, with the drawing: wait for this edit too.
   if (opened) await shown(current, (session) => session.document !== before);
   // Only an edit on the page in view moves the camera, so only that one pays for the diff.

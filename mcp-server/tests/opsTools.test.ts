@@ -171,6 +171,29 @@ describe('op tools', () => {
     expect(String(read.dsl)).toContain('A -> B');
   });
 
+  it('preserves all named diagram pages and exports the requested view', async () => {
+    const target = await client();
+    const dir = await mkdtemp(join(process.cwd(), '.tmp-views-'));
+    tempDirs.push(dir);
+    const path = join(dir, 'views.openflow.json');
+    const { id: documentId } = await call(target, 'openflow_create', { name: 'Design', firstPageName: 'Ownership' });
+    const first = await run(target, 'create_diagram', { documentId, dsl: 'flowchart\nSystemOwner -> Component' });
+    const second = await run(target, 'create_diagram', { documentId, newPageName: 'Control', dsl: 'flowchart\nEntry -> Decision' });
+    const third = await run(target, 'create_diagram', { documentId, newPageName: 'Execution', dsl: 'sequence\nClient -> Runtime : start' });
+    const expectedPages = [first, second, third].map(({ pageId }) => pageId);
+    expect(new Set(expectedPages).size).toBe(3);
+    await call(target, 'openflow_save', { documentId, path });
+    const reopened = await call(target, 'openflow_open', { path });
+    expect(reopened.pages).toEqual(expectedPages.map((id, i) => ({ id, name: ['Ownership', 'Control', 'Execution'][i] })));
+    expect(await run(target, 'list_diagrams', { documentId })).toMatchObject({
+      diagrams: [first, second, third].map(({ pageId, frameId }) => ({ pageId, frameId })),
+    });
+    const picture = await run(target, 'export', { documentId, pageId: second.pageId, scope: 'page', format: 'svg' });
+    const [file] = picture.files as { text: string }[];
+    expect(file?.text).toContain('Decision');
+    expect(file?.text).not.toContain('SystemOwner');
+  });
+
   // A file the app opens (one bad thread, say from a merge) opens for the agent too; saving keeps the good threads.
   it('openflow_open drops a bad comment thread with a warning, and openflow_save keeps the rest', async () => {
     const target = await client();

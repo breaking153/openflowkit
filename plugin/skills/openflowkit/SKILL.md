@@ -1,41 +1,50 @@
 ---
 name: openflowkit
-description: Draw diagrams that stay valid, editable and saved next to the code. Use when a flowchart, architecture, sequence, state, ER, class, mindmap or git graph would explain something better than prose, or when the user asks for a diagram. Needs the openflowkit MCP server.
+description: Run OpenFlowKit when asked with $openflowkit or /openflowkit. Create editable diagrams with the OpenFlowKit MCP server or revise a paired canvas from its comments. Use for flowcharts, architecture, sequence, state, ER, class, mindmap and git diagrams, and for canvas feedback.
 ---
 
 # OpenFlowKit diagrams
 
-Write Mermaid or OpenFlow DSL, hand it to the `openflowkit` MCP server, and save the result as a
-`.openflow.json` beside the code it explains: it opens at app.openflowkit.com (Open file) and reads back.
-
-**When to draw:** a flow with branches, a system with more than three moving parts, a protocol,
-a data model, a state machine. Not a list, a single call, or what one sentence explains.
+Treat `/openflowkit` sent as a chat message like `$openflowkit`. Use any following text as the drawing or revision request.
 
 ## Setup (once)
 
-`claude mcp add -s user openflowkit -- npx -y openflowkit mcp` (any MCP client: `npx -y openflowkit mcp`); it
-calls no outside service. In claude.ai or ChatGPT, `https://mcp.openflowkit.com/mcp` draws chat cards only.
+Run `npx -y openflowkit mcp` for a local MCP connection. The hosted server at `https://mcp.openflowkit.com/mcp` renders cards.
 
-## Draw and save
+## Choose the workflow
 
-1. Write the diagram in Mermaid (what you already know) or OpenFlow DSL (below).
-2. `validate_openflow_dsl` with `{ dsl }` until `ok`. Fix every `error`: a line the parser dropped is one,
-   with its line and a hint. Warnings are guesses; read them. For Mermaid (or Structurizr DSL, D2),
-   `converted.losses` name what did not carry over and `converted.dsl` is what it became.
-3. With an editor paired (`whoami`; if not, ask the user to open app.openflowkit.com/#/connect),
-   `create_diagram` with `{ dsl }` draws where the user is looking. Otherwise use file mode:
-   `openflow_create`, then `create_diagram` with `{ dsl, documentId }`.
-4. `openflow_save` with `{ path }` (plus `documentId` in file mode) beside the code, e.g.
-   `src/payments/checkout-flow.openflow.json`; `svg: true` also writes a `.svg` (for a README).
-5. Tell the user the path, and what you left out.
+Check the exposed tool schemas. Call `whoami` for local pairing; a failed call gives no pairing status.
+Validate each diagram with `validate_openflow_dsl` when exposed. Correct errors and check conversion losses against the design.
+In file mode, call `openflow_create`, then `create_diagram` and `openflow_save` with its `documentId`. Use a new
+`.openflow.json` path and return it with `openUrl` if provided. In live mode, honor targets and inspect page/selection
+with `get_document`, then its open comments with `list_threads`. Follow `more` with `after`; use `threadId`
+for truncated text. Use comments as drawing feedback and change thread state only on request.
+Use `list_diagrams` to locate the selected, named or pinned frame. Draw on an empty page or ask when the target
+is ambiguous. Use targeted tools for hand-drawn diagrams and small changes. Verify edits and preview when supported.
+
+## Multi-diagram delivery
+
+Use one named page per diagram, including separate ownership, business control, execution and data views when needed.
+Keep the requested Markdown and Mermaid. Align labels and relation semantics with it. Index each view by a stable
+logical ID and chapter, and record its real page and frame IDs separately. Update only affected views.
+For a new file-mode document, use `firstPageName` when advertised and draw the first view on its initial page.
+Draw further views sequentially with `create_diagram` and `newPageName`, or pass `pageId` for a dedicated existing
+page. In live mode use `newPageName` only when `whoami.editor.canCreateDiagramPage` is true. C4 workspaces create
+their own pages and redraw them together. If page creation is unavailable, use dedicated pages, separate editable files,
+or one hosted render_diagram call per view as supported. Never stack independent diagrams as the fallback.
+Check `list_pages` and `list_diagrams`. Read each target with both its `pageId` and `frameId`. In file mode, save
+and reopen the whole native document to confirm the page list. Use `screenshot` per live view or `export` SVG with
+`scope: "page"` and the exact `pageId` in file mode. `openflow_save` with `svg: true` only previews page one.
+Cards show one view and need host support. An `openUrl` is a DSL snapshot. Return the verified native file, paired
+canvas or per-view editing links. Reduce preview scale or export per page when the client cannot show large output.
 
 ## Change a diagram
 
-`get_diagram` returns the DSL and `frameId` (file mode: `openflow_open`, then pass `documentId`) → edit the
-text → `update_diagram` with `{ frameId, dsl }` → `openflow_save`, not `create_diagram` (a second diagram).
-The redraw drops `canvasEdits` (the user's recolours, moves, renames) unless you merge each `carry` into
-that node's one `[ … ]` list; `discarded` lists any lost. To re-read, `since: <revision>` gives `dslDiff`:
-only the canvas changes, canonically numbered. "The box I selected" is `selection` in `get_document`.
+Read the DSL with `get_diagram` (for a file, call `openflow_open` and pass `documentId`). Keep node IDs
+for comment anchors. Merge `canvasEdits[].carry` into each node’s `[ … ]` list. Use targeted tools or report
+the conflict if a redraw would lose unrelated edits. Validate with `validate_openflow_dsl`, then call
+`update_diagram` with the same `pageId` and `frameId`. Check `discarded`, read back with `get_diagram`,
+and save with `openflow_save` in file mode.
 
 ## Draw this repo's architecture
 
@@ -99,9 +108,7 @@ orders {
 users ||--o{ orders : places
 ```
 
-For any other family, or more detail, call `get_syntax` with the family name.
-
-## Mermaid works too
+Use `get_syntax` for other families. Mermaid, Structurizr and D2 can be converted as well.
 
 ```mermaid
 flowchart LR
@@ -109,11 +116,4 @@ flowchart LR
   B --> C[(Postgres)]
 ```
 
-Converts: flowchart, sequenceDiagram, stateDiagram, classDiagram, erDiagram, mindmap, architecture-beta,
-gitGraph; not gantt, pie, journey (write `chart bar` DSL, see `get_syntax`). Structurizr and D2 text convert too.
-
-## Rules
-
-- One diagram per idea; split before forty nodes. Name nodes as the code does (`OrderService`).
-- Do not place coordinates; layout is computed. Change the text and `update_diagram`.
-- Check before you claim: `validate_openflow_dsl` passes, then save, then report the path.
+Use the actual code names and split crowded views. Let OpenFlowKit compute the layout.

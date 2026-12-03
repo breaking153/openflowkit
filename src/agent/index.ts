@@ -53,7 +53,7 @@ export { FRAME_PRESETS } from '../opencanvas/domain/nodes/framePreset';
 // The family headers the parser accepts: get_syntax answers one of these or says which exist.
 export { DSL_FAMILIES } from '../dsl/ast';
 
-export function createAgentDocument(name: string, id: string = crypto.randomUUID()): SceneDocumentV1 {
+export function createAgentDocument(name: string, id: string = crypto.randomUUID(), firstPageName = 'Page 1'): SceneDocumentV1 {
   const now = new Date().toISOString();
   // Same shape as the editor's createEmptyV2Document; the agent layer must not import presentation code.
   return {
@@ -64,7 +64,7 @@ export function createAgentDocument(name: string, id: string = crypto.randomUUID
     createdAt: now,
     updatedAt: now,
     pages: [{
-      id: `${id}:page-1`, name: 'Page 1', diagramKind: 'flowchart', layers: [createDefaultSceneLayer()],
+      id: `${id}:page-1`, name: firstPageName, diagramKind: 'flowchart', layers: [createDefaultSceneLayer()],
       nodes: [], connectors: [], metadata: {}, extensions: {},
     }],
     metadata: {},

@@ -205,9 +205,12 @@ claude plugin install openflowkit@openflowkit
 codex plugin marketplace add openflowkit/openflowkit
 ```
 
-The skill ([`skills/openflowkit/SKILL.md`](skills/openflowkit/SKILL.md)) tells an agent when a
-diagram helps, how to write it, and to save it beside the code. Agents that read the web get the
-same text at `https://app.openflowkit.com/llms.txt`.
+Use `$openflowkit` in Codex to draw an editable file or revise a paired canvas from its open comments.
+Add a topic or describe a specific change after the skill name. Agents that read the web can find the
+[skill instructions](https://app.openflowkit.com/llms.txt).
+
+For a local Codex install from this checkout, run `node scripts/install-codex.mjs` to link the skill,
+register the MCP server, and add `/prompts:openflowkit` for Codex Desktop and a CLI `/presets` entry.
 </details>
 
 ## Working with agents

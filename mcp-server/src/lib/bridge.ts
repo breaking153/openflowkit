@@ -200,6 +200,7 @@ export class LiveBridge {
       documentName: this.client?.name ?? null,
       pageId: this.connected ? this.client?.pageId ?? null : null,
       pages: this.connected ? this.client?.pages ?? [] : [],
+      canCreateDiagramPage: this.connected && this.client?.canCreateDiagramPage === true,
       lastSeenMs: this.lastSeenAt === null ? null : Date.now() - this.lastSeenAt,
       share: SHARE_PROTOCOL,
     };

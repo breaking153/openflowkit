@@ -27,7 +27,8 @@ export function registerRemoteTools(server: McpServer, { appOrigin, deadlineMs =
     description:
       'Draw a diagram from OpenFlow DSL or Mermaid and show it inline. Pass `source` (flowchart, architecture, sequence, ' +
       'state, ER and more; call get_syntax first if you are unsure of the DSL). Returns the picture plus the canonical DSL ' +
-      '(edit it and call again to revise) and a link that opens it in the editor. Invalid source returns diagnostics with line numbers: fix and retry.',
+      '(edit it and call again to revise) and a link that opens it in the editor. Each call previews one view. ' +
+      'For separate diagrams, call once per view. Invalid source returns diagnostics with line numbers: fix and retry.',
     inputSchema: {
       source: z.string().min(1).max(MAX_SOURCE_BYTES).describe('OpenFlow DSL or Mermaid, at most 100 KB.'),
       title: z.string().max(200).optional().describe('Diagram title.'),
