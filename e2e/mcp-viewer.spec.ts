@@ -115,3 +115,29 @@ test('a diagram too large to preview keeps Open in OpenFlowKit and says why @gat
   await viewer.getByRole('button', { name: 'Open in OpenFlowKit' }).click();
   await expect.poll(async () => (await sent(page, 'ui/open-link')).map((m) => m.params)).toEqual([{ url: OPEN_URL }]);
 });
+
+test('a multi-page MCP card switches images with the keyboard and opens the selected view @gate', async ({ page }) => {
+  const previews = [
+    { ...base, pageId: 'first', title: 'System components', openUrl: OPEN_URL },
+    { ...base, pageId: 'second', title: 'Request sequence', openUrl: 'https://app.test/#/from/dsl?d=def' },
+  ];
+  const viewer = await openHost(page, {
+    documentId: 'demo', title: 'Test document', mode: 'file', pageId: 'first',
+    pages: previews.map(({ pageId, title }) => ({ pageId, name: title })), previews,
+  });
+  const picker = viewer.getByRole('combobox', { name: 'Page' });
+  await expect(picker).toHaveValue('first');
+  await expect(viewer.getByAltText('System components')).toBeVisible();
+  const next = viewer.getByRole('button', { name: 'Next page' });
+  await next.focus();
+  await next.press('Enter');
+  await expect(picker).toHaveValue('second');
+  await expect(viewer.getByAltText('Request sequence')).toBeVisible();
+  await expect(next).toBeDisabled();
+  await viewer.getByRole('button', { name: 'Open in OpenFlowKit' }).click();
+  await expect.poll(async () => (await sent(page, 'ui/open-link')).map((message) => message.params))
+    .toEqual([{ url: previews[1]!.openUrl }]);
+  await picker.selectOption('first');
+  await expect(picker).toHaveValue('first');
+  await expect(viewer.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+});

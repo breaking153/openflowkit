@@ -7,8 +7,6 @@ description: Run OpenFlowKit when asked with $openflowkit or /openflowkit. Creat
 
 Treat `/openflowkit` sent as a chat message like `$openflowkit`. Use any following text as the drawing or revision request.
 
-## Setup (once)
-
 Run `npx -y openflowkit mcp` for a local MCP connection. The hosted server at `https://mcp.openflowkit.com/mcp` renders cards.
 
 ## Choose the workflow
@@ -16,11 +14,11 @@ Run `npx -y openflowkit mcp` for a local MCP connection. The hosted server at `h
 Check the exposed tool schemas. Call `whoami` for local pairing; a failed call gives no pairing status.
 Validate each diagram with `validate_openflow_dsl` when exposed. Correct errors and check conversion losses against the design.
 In file mode, call `openflow_create`, then `create_diagram` and `openflow_save` with its `documentId`. Use a new
-`.openflow.json` path and return it with `openUrl` if provided. In live mode, honor targets and inspect page/selection
+`.openflow.json` path. In live mode, honor targets and inspect page/selection
 with `get_document`, then its open comments with `list_threads`. Follow `more` with `after`; use `threadId`
 for truncated text. Use comments as drawing feedback and change thread state only on request.
 Use `list_diagrams` to locate the selected, named or pinned frame. Draw on an empty page or ask when the target
-is ambiguous. Use targeted tools for hand-drawn diagrams and small changes. Verify edits and preview when supported.
+is ambiguous. Use targeted tools for hand-drawn diagrams and small changes. Verify edits before showing the result.
 
 ## Multi-diagram delivery
 
@@ -32,11 +30,16 @@ Draw further views sequentially with `create_diagram` and `newPageName`, or pass
 page. In live mode use `newPageName` only when `whoami.editor.canCreateDiagramPage` is true. C4 workspaces create
 their own pages and redraw them together. If page creation is unavailable, use dedicated pages, separate editable files,
 or one hosted render_diagram call per view as supported. Never stack independent diagrams as the fallback.
-Check `list_pages` and `list_diagrams`. Read each target with both its `pageId` and `frameId`. In file mode, save
-and reopen the whole native document to confirm the page list. Use `screenshot` per live view or `export` SVG with
-`scope: "page"` and the exact `pageId` in file mode. `openflow_save` with `svg: true` only previews page one.
-Cards show one view and need host support. An `openUrl` is a DSL snapshot. Return the verified native file, paired
-canvas or per-view editing links. Reduce preview scale or export per page when the client cannot show large output.
+Check `list_pages` and `list_diagrams`; read each target by `pageId` and `frameId`. In file mode, save and reopen the whole document.
+
+## Show the result
+
+Use `show_document` for a native multi-page chat card. If the tool is unavailable on a client that supports MCP Apps,
+show one native card per independent view. If the client cannot display MCP Apps, open the editable OpenFlowKit web
+editor. Show the paired document, or import the saved native file there and verify that every named page opens.
+Return the file and a verified editor URL when the user can reopen it.
+Treat `openUrl` as a per-view DSL snapshot. When browser control is unavailable, provide the native file and editor entry.
+Use `screenshot` or page-scoped `export` for checking layout. Attach static images only when the user asks for them.
 
 ## Change a diagram
 
@@ -48,9 +51,7 @@ and save with `openflow_save` in file mode.
 
 ## Draw this repo's architecture
 
-`discover_architecture` with `{ path }` proposes a C4 workspace (`dsl`) from the code. Review its
-names, `create_diagram` with it, and write the text to `architecture.ofk` at the repo root; later,
-`drift_report` with `{ path }` says what the code gained or lost since.
+Draw the reviewed `discover_architecture` DSL with `create_diagram`, save `architecture.ofk`, and compare it later with `drift_report`.
 
 ## OpenFlow DSL in one screen
 

@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServerWithDeps } from '../src/server.js';
 import { AGENT_OPS, type LiveBridge } from '../src/lib/agent.js';
+import { decodeDslPayload } from '../src/lib/openLink.js';
 
 // The MCP tool surface in file mode: document tools, the op tools generated
 // from the shared manifest, and whoami. No browser, no network.
@@ -14,9 +15,9 @@ import { AGENT_OPS, type LiveBridge } from '../src/lib/agent.js';
 const tempDirs: string[] = [];
 afterAll(async () => { await Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true }))); });
 
-async function client(): Promise<Client> {
+async function client(apps = false): Promise<Client> {
   const { server } = createServerWithDeps({ log: () => undefined });
-  const instance = new Client({ name: 'test', version: '0.0.0' });
+  const instance = new Client({ name: 'test', version: '0.0.0' }, apps ? { capabilities: { extensions: { 'io.modelcontextprotocol/ui': {} } } } : {});
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverTransport), instance.connect(clientTransport)]);
   return instance;
@@ -72,7 +73,7 @@ describe('op tools', () => {
   // which strict tool-calling clients drop or reject. Lookups read no document, so they take no documentId.
   it('advertises self-contained input schemas: no $ref, and no documentId on lookups', async () => {
     const { tools } = await (await client()).listTools();
-    expect(tools).toHaveLength(33);
+    expect(tools).toHaveLength(34);
     for (const tool of tools) expect(JSON.stringify(tool.inputSchema), tool.name).not.toContain('$ref');
     const props = (name: string) => Object.keys((tools.find((tool) => tool.name === name)!.inputSchema as { properties: object }).properties);
     for (const name of ['get_syntax', 'search_icons', 'find_icons_for']) expect(props(name), name).not.toContain('documentId');
@@ -192,6 +193,41 @@ describe('op tools', () => {
     const [file] = picture.files as { text: string }[];
     expect(file?.text).toContain('Decision');
     expect(file?.text).not.toContain('SystemOwner');
+  });
+
+  it('returns a document card, starts on the requested page, and serves additional pages by id', async () => {
+    const target = await client(true);
+    const { id: documentId } = await call(target, 'openflow_create', { name: 'Design', firstPageName: 'Overview' });
+    const { pageId: firstPage } = await run(target, 'create_diagram', { documentId, dsl: 'flowchart\nReader -> Service' });
+    const { pageId: secondPage } = await run(target, 'create_diagram', { documentId, newPageName: 'Control', dsl: 'flowchart\nStart -> Decision' });
+    const card = await target.callTool({ name: 'show_document', arguments: { documentId, pageId: secondPage } });
+    expect(card.structuredContent).toMatchObject({ documentId, pageId: secondPage, title: 'Design', mode: 'file', pages: [
+      { pageId: firstPage, name: 'Overview' }, { pageId: secondPage, name: 'Control' },
+    ], previews: [
+      { pageId: secondPage, openUrl: expect.stringContaining('/#/from/dsl?'), svg: expect.stringContaining('Decision') },
+      { pageId: firstPage, svg: expect.stringContaining('Reader') },
+    ] });
+    const load = async (pageId: unknown) => target.callTool({ name: 'preview_document_page', arguments: { documentId, pageId, mode: 'file' } });
+    await expect(load(firstPage)).resolves.toMatchObject({ structuredContent: { pageId: firstPage, svg: expect.stringContaining('Reader') } });
+    await expect(load('unknown')).resolves.toMatchObject({ isError: true });
+  });
+
+  it('opens a sequence page from its authored DSL, preserving its branch labels', async () => {
+    const target = await client(true);
+    const { id: documentId } = await call(target, 'openflow_create', { name: 'Library' });
+    const dsl = `sequence
+participant Reader
+participant Library
+alt Available {
+  Reader -> Library : Borrow
+} else Unavailable {
+  Library --> Reader : Reject
+}`;
+    await run(target, 'create_diagram', { documentId, dsl });
+    const card = await target.callTool({ name: 'show_document', arguments: { documentId } });
+    const [page] = card.structuredContent?.previews as { openUrl: string | null }[];
+    expect(page?.openUrl).toEqual(expect.any(String));
+    expect(decodeDslPayload(page!.openUrl!.split('?d=')[1]!)).toBe(dsl);
   });
 
   // A file the app opens (one bad thread, say from a merge) opens for the agent too; saving keeps the good threads.

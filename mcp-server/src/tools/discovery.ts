@@ -38,6 +38,7 @@ const STATIC_TOOLS = [
   'openflow_create',
   'openflow_open',
   'openflow_save',
+  'show_document',
   'whoami',
 ];
 
