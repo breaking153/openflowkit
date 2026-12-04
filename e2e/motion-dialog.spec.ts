@@ -108,14 +108,16 @@ test('the format hint follows the pick and steps stay a disclosure @gate', async
   await expect(hint).toHaveText('Plays everywhere: Slack, GitHub, X, email');
   await page.getByRole('radio', { name: 'SVG', exact: true }).check();
 
-  // Steps: the shared accordion, open while the sequence is short. Its row and
-  // divider run the panel's full width, like the Connect agent accordions.
+  // The steps accordion starts open for short sequences and spans the scrollable content width.
   const steps = page.locator('details.ofk-motion-steps-disclosure');
   await expect(steps).toHaveAttribute('open', '');
-  const panelBox = (await page.locator('.ofk-motion-panel').boundingBox())!;
+  const content = await page.locator('.ofk-motion-panel .ofk-panel-body').evaluate((body) => {
+    const left = body.getBoundingClientRect().left + body.clientLeft;
+    return { left, right: left + body.clientWidth };
+  });
   const rowBox = (await steps.locator('summary').boundingBox())!;
-  expect(Math.abs(rowBox.x - panelBox.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(rowBox.x + rowBox.width - (panelBox.x + panelBox.width))).toBeLessThanOrEqual(1);
+  expect(Math.abs(rowBox.x - content.left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(rowBox.x + rowBox.width - content.right)).toBeLessThanOrEqual(1);
   await steps.locator('summary').click();
   await expect(steps).not.toHaveAttribute('open', '');
   await expect(page.locator('.ofk-motion-chip').first()).toBeHidden();
