@@ -2,6 +2,7 @@
 // the host's layout port and land as ONE reversible page command; get/list
 // read the frames back, honest about drift and losses.
 import { z } from 'zod';
+import { buildProductionInsertPageCommand } from '../../opencanvas/application/active-document/productionPages';
 import { buildDslPageCommand, nextDslFrameOrigin, placedFrameId } from '../../opencanvas/application/dsl/dslPageCommand';
 import { buildWorkspacePagesCommand, workspaceViewFrames, type WorkspacePagesOptions } from '../../opencanvas/application/dsl/architectureCommands';
 import { frameEdited, frameScene, frameText, dslFrames } from '../../dsl/frameScene';
@@ -93,16 +94,19 @@ function workspaceOutcome(document: SceneDocumentV1, workspace: CompileWorkspace
 export const createDiagram = defineOp({
   name: 'create_diagram',
   title: 'Create diagram',
-  description: 'Draw a new diagram frame from text, placed right of what the page already holds (or at `at`). '
+  description: 'Draw a diagram from text. Use newPageName for each distinct view in a multi-diagram delivery. '
+    + 'On an existing page the frame goes to the right of what is there (or at `at`). '
     + 'One undo step. To change a diagram that exists, use update_diagram with its frameId instead of drawing another.',
   schema: z.object({
     dsl: z.string().min(1).describe(DSL_HELP),
     pageId: z.string().min(1).optional().describe('Page to draw on (see list_pages); defaults to the page the editor shows, or the first page in file mode.'),
+    newPageName: z.string().trim().min(1).optional().describe('Draw on a new page with this name in the same document. Omit pageId. C4 workspaces name their own view pages.'),
     at: pointSchema().optional().describe('Top-left corner of the new frame in page coordinates; omit to place it beside what is there.'),
     palette: z.enum(['pastel', 'paper', 'builder', 'mono']).optional().describe(PALETTE),
-  }),
-  async run({ dsl, pageId, at, palette }, context) {
-    const page = requirePage(context.document, pageId ?? context.pageId);
+  }).refine(({ pageId, newPageName }) => !pageId || !newPageName, 'Pass newPageName or pageId.'),
+  async run({ dsl, pageId, newPageName, at, palette }, context) {
+    const insert = newPageName ? buildProductionInsertPageCommand(context.document, mintPageId('page'), newPageName) : null;
+    const page = insert?.page ?? requirePage(context.document, pageId ?? context.pageId);
     const source = readAgentSource(dsl);
     const compileAt = (origin: Point2d) => context.capabilities.compileWorkspace(source.dsl, {
       origin,
@@ -111,6 +115,7 @@ export const createDiagram = defineOp({
     const origin: Point2d = at ? pointOf(at) : nextDslFrameOrigin(page);
     let workspace = await compileAt(origin);
     if (workspace.views.length > 1 || workspace.views[0]!.viewId.startsWith('view:')) {
+      if (insert) throw new Error('C4 workspaces name their own view pages. Omit newPageName.');
       // Views live on their own pages: a regenerate keeps the frame where it is, not right of whatever the target page holds.
       const held = at ? undefined : workspaceViewFrames(context.document, workspace)[0];
       const there = held && context.document.pages.find((entry) => entry.id === held.pageId)
@@ -119,8 +124,9 @@ export const createDiagram = defineOp({
       return withConverted(workspaceOutcome(context.document, workspace, { intoPageId: page.id }), source);
     }
     const compiled = requireDrawable(workspace.views[0]!.result);
+    const command = buildDslPageCommand(page, compiled);
     return {
-      command: buildDslPageCommand(page, compiled),
+      command: insert && command ? { ...insert, label: 'Draw diagram on new page', page: command.after } : command,
       output: { ...diagramOutput(page.id, placedFrameId(page, compiled), compiled), views: [], ...convertedOutput(source) },
     };
   },

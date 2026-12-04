@@ -1,5 +1,5 @@
 import type { CompileResult } from '../../../dsl/compile';
-import type { DocumentCommand } from '../../domain/commands/types';
+import type { DocumentCommand, SetPageCommand } from '../../domain/commands/types';
 import { UNTITLED_DOCUMENT_NAME } from '../../domain/document/defaults';
 import type { SceneConnector, SceneDocumentV1, SceneNode, ScenePage } from '../../domain/document/types';
 import { areStructurallyEqual } from '../../domain/commands/equality';
@@ -63,7 +63,7 @@ export function placedFrameId(page: ScenePage, compiled: CompileResult): string 
  * Creates one reversible page replacement for one Generate intent, or null when
  * the regenerated frame is identical (set-page rejects no-op commands).
  */
-export function buildDslPageCommand(page: ScenePage, compiled: CompileResult, boundFrameId?: string): DocumentCommand | null {
+export function buildDslPageCommand(page: ScenePage, compiled: CompileResult, boundFrameId?: string): SetPageCommand | null {
   let retainedNodes = [...page.nodes];
   let retainedConnectors = [...page.connectors];
   if (boundFrameId) {

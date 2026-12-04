@@ -50,7 +50,7 @@ async function host(document: SceneDocumentV1 = createAgentDocument('Ops fixture
 }
 
 describe('agent ops', () => {
-  // Frame ids are unique across pages. A C4 workspace puts each view on its own page, and an agent
+  // A C4 workspace puts each view on its own page, and an agent
   // reading view 2 by its frameId got "not found on this page" unless it also passed pageId.
   it('an op naming a frame on another page runs on that page', async () => {
     const run = await host();
@@ -59,6 +59,22 @@ describe('agent ops', () => {
     const other = views.find(({ pageId }) => pageId !== run.context().pageId)!;
     const read = await resolveAgentOpCommand(op('get_diagram'), { frameId: other.frameId }, run.context());
     expect(read.output).toMatchObject({ frameId: other.frameId, pageId: other.pageId });
+  });
+
+  it('draws on a named new page in one command and refuses to redirect a named page', async () => {
+    const run = await host();
+    const original = await run.run('create_diagram', { dsl: FLOW });
+    const outcome = await run.run('create_diagram', { dsl: 'flowchart\nA -> B', newPageName: 'Control flow' });
+    const created = outcome.output as { pageId: string; frameId: string };
+    expect(outcome.command?.kind).toBe('insert-page');
+    expect(run.document().pages.map(({ name }) => name)).toEqual(['Page 1', 'Control flow']);
+    expect(outcome.output).toMatchObject({ pageId: run.document().pages[1]?.id, nodes: 2 });
+    expect(run.frame().id).toBe((original.output as { frameId: string }).frameId);
+    await expect(resolveAgentOpCommand(op('update_diagram'), {
+      pageId: run.page().id, frameId: created.frameId, dsl: FLOW,
+    }, run.context())).rejects.toThrow(/frame/i);
+    await expect(run.run('create_diagram', { dsl: FLOW, newPageName: 'Another view', pageId: run.page().id }))
+      .rejects.toThrow(/newPageName.*pageId/);
   });
 
   it('refuses DSL with nothing drawable instead of leaving an empty frame, and says why', async () => {

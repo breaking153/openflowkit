@@ -14,10 +14,13 @@
   header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
   h1 { margin: 0; font-size: 14px; font-weight: 600; }
   #meta { color: var(--muted); font-size: 12px; margin-right: auto; }
-  button { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button, select { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
   button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
   button:disabled { opacity: .5; cursor: not-allowed; }
-  button:focus-visible, #stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:focus-visible, select:focus-visible, #stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #pages { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+  #page-select { min-width: 0; max-width: 100%; }
+  #page-count { color: var(--muted); font-size: 12px; white-space: nowrap; }
   #stage { position: relative; height: 420px; overflow: hidden; cursor: grab; touch-action: none; }
   :root[data-mode="fullscreen"] #stage { flex: 1; height: auto; }
   #stage.drag { cursor: grabbing; }
@@ -33,7 +36,7 @@
   @keyframes ofk-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
   #drawing { width: 7px; height: 7px; border-radius: 50%; background: var(--brand); animation: ofk-pulse .9s ease-in-out infinite alternate; }
   @keyframes ofk-pulse { from { opacity: .35; } }
-  /* An older card steps back once a newer one is drawn in the same conversation; hover or focus brings it forward. */
+  /* An older revision of the same diagram steps back; hover or focus brings it forward. */
   #badge { color: var(--muted); font-size: 11px; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
   :root.superseded #stage, :root.superseded h1 { opacity: .5; filter: grayscale(1); transition: opacity .3s, filter .3s; }
   :root.superseded body:hover #stage, :root.superseded body:focus-within #stage, :root.superseded body:hover h1 { opacity: 1; filter: none; }
@@ -51,13 +54,19 @@
 <body>
 <header>
   <h1 id="title">Diagram</h1>
-  <span id="badge" title="A newer diagram was drawn later in this conversation." hidden>Earlier version</span>
+  <span id="badge" title="A newer revision of this diagram is available." hidden>Earlier version</span>
   <span id="drawing" aria-hidden="true" hidden></span>
   <span id="meta"></span>
   <button id="open" class="primary" type="button">Open in OpenFlowKit</button>
   <button id="download" type="button" hidden>Download SVG</button>
   <button id="expand" type="button" hidden>Expand</button>
 </header>
+<nav id="pages" aria-label="Document pages" hidden>
+  <button id="previous-page" type="button" aria-label="Previous page">‹</button>
+  <select id="page-select" aria-label="Page"></select>
+  <button id="next-page" type="button" aria-label="Next page">›</button>
+  <span id="page-count" aria-live="polite"></span>
+</nav>
 <div id="stage" tabindex="0" role="img" aria-label="Diagram. Drag to pan, scroll or +/- to zoom, 0 to fit.">
   <img id="img" alt="" draggable="false">
   <div id="live" aria-hidden="true" hidden></div>
@@ -76,6 +85,7 @@
   const stage = $('stage'), img = $('img'), live = $('live');
   const view = { x: 0, y: 0, k: 1, touched: false };
   let data = null, host = { displayModes: [], mode: 'inline', download: false, caps: {} };
+  let documentCard = null, pageRequest = 0;
 
   // --- MCP Apps (SEP-1865) over postMessage JSON-RPC 2.0, hand-rolled ---------------------------
   let nextId = 1;
@@ -152,6 +162,61 @@
   function render(sc) {
     if (!sc) return;
     endStream();
+    documentCard = null;
+    pageRequest++;
+    $('pages').hidden = true;
+    if (Array.isArray(sc.pages) && sc.pages.length && sc.documentId) {
+      documentCard = { ...sc, cache: new Map((sc.previews || []).map((item) => [item.pageId, item])) };
+      $('page-select').replaceChildren(...sc.pages.map(({ pageId, name }) =>
+        Object.assign(document.createElement('option'), { value: pageId, textContent: name })));
+      $('pages').hidden = sc.pages.length < 2;
+      void selectPage(sc.pageId);
+      return;
+    }
+    renderPicture(sc);
+  }
+
+  async function selectPage(pageId) {
+    const card = documentCard;
+    if (!card) return;
+    const index = card.pages.findIndex((entry) => entry.pageId === pageId);
+    if (index < 0) return;
+    const selected = card.pages[index];
+    const requestId = ++pageRequest;
+    $('page-select').value = pageId;
+    $('page-count').textContent = `${index + 1} / ${card.pages.length}`;
+    $('previous-page').disabled = index === 0;
+    $('next-page').disabled = index === card.pages.length - 1;
+    clearTimeout(snapshotTimer);
+    view.touched = false;
+    const cached = card.cache.get(pageId);
+    if (cached) { renderPicture(cached, card.title); return; }
+    renderPicture({ ...selected, title: selected.name, noPreview: 'Loading page…' }, card.title);
+    try {
+      if (!host.caps.serverTools) throw new Error('This host cannot load additional previews. Open the editable document to see this page.');
+      const result = await request('tools/call', {
+        name: 'preview_document_page', arguments: { documentId: card.documentId, mode: card.mode, pageId, theme: card.theme || 'light' },
+      }, 8000);
+      if (result.isError) throw new Error(result.content?.[0]?.text || 'Could not load the page.');
+      const preview = result.structuredContent;
+      if (preview?.pageId !== pageId) throw new Error('The host returned a different page.');
+      card.cache.set(pageId, preview);
+      if (requestId === pageRequest) renderPicture(preview, card.title);
+    } catch (error) {
+      if (requestId === pageRequest) renderPicture({ ...selected, title: selected.name, noPreview: error.message }, card.title);
+    }
+  }
+
+  $('page-select').onchange = () => void selectPage($('page-select').value);
+  function stepPage(direction) {
+    const next = $('page-select').options[$('page-select').selectedIndex + direction];
+    if (next) void selectPage(next.value);
+  }
+  $('previous-page').onclick = () => stepPage(-1);
+  $('next-page').onclick = () => stepPage(1);
+
+  function renderPicture(sc, documentTitle = null) {
+    $('notes').hidden = true;
     // Drawn, but the picture was not sent (too large): say so, and keep the editor link.
     const noPreview = typeof sc.svg !== 'string' && typeof sc.noPreview === 'string' ? sc.noPreview : null;
     $('stage').hidden = noPreview !== null;
@@ -167,21 +232,20 @@
       return;
     }
     data = sc;
-    $('title').textContent = sc.title || 'Diagram';
-    document.title = sc.title || 'OpenFlowKit diagram';
+    $('title').textContent = documentTitle || sc.title || 'Diagram';
+    document.title = documentTitle || sc.title || 'OpenFlowKit diagram';
     $('meta').textContent = `${plural(sc.nodes ?? 0, 'node')} · ${plural(sc.connectors ?? 0, 'connector')}`;
     const linkOk = typeof sc.openUrl === 'string' && OPEN_URL.test(sc.openUrl);
     joinElection(sc);
+    $('open').disabled = !linkOk;
+    $('open').title = linkOk ? '' : 'No link: no valid editor address was provided for this diagram.';
     if (noPreview !== null) {
-      $('open').disabled = !linkOk;
       $('download').hidden = true;
       img.removeAttribute('src');
       clearLive();
       showHint(linkOk ? `${noPreview} Open it in OpenFlowKit to see it.` : noPreview);
       return;
     }
-    $('open').disabled = !linkOk;
-    $('open').title = linkOk ? '' : 'No link: no valid editor address was provided for this diagram.';
     showHint(linkOk ? '' : 'Open in OpenFlowKit is unavailable: no editor link was provided.');
     $('download').hidden = !host.download;
     const notes = noteLines(sc);
@@ -191,9 +255,9 @@
     list.replaceChildren(...notes.map((n) => Object.assign(document.createElement('li'), { textContent: n })));
     // An <img> never runs scripts in the SVG; textContent/data URL only, no innerHTML.
     // The streamed preview stays up until the final picture has loaded, so the card never blinks empty.
-    img.onload = () => { clearLive(); fit(); scheduleSnapshot(); };
-    img.src = `data:image/svg+xml;base64,${utf8Base64(sc.svg)}`;
+    img.onload = () => { clearLive(); fit(); if (!documentTitle) scheduleSnapshot(); };
     img.alt = sc.title || 'Diagram';
+    img.src = `data:image/svg+xml;base64,${utf8Base64(sc.svg)}`;
   }
 
   // --- Drawing while the model writes (MCP Apps ui/notifications/tool-input-partial) -------------
@@ -341,20 +405,27 @@
   }
 
   // --- Older cards step back (Claude's instance-supersession pattern) ----------------------------
-  // Every card of this connector in one conversation shares the iframe origin, so a BroadcastChannel reaches them all.
-  // The server stamps each card {createdAt, seq}; a card that hears of a newer one greys out and stops talking to the model.
-  const election = { id: null, key: null, peers: new Map(), channel: null };
+  // Cards on the same origin elect the newest revision only within the same diagram.
+  const election = { id: null, key: null, diagramKey: null, peers: new Map(), channel: null };
   let superseded = false;
   /** Newer = later createdAt, then higher seq, then the larger instance id (so two cards never both win). */
   const isNewer = (other, mine, myId) => other.createdAt !== mine.createdAt ? other.createdAt > mine.createdAt
     : other.seq != null && mine.seq != null && other.seq !== mine.seq ? other.seq > mine.seq
     : String(other.id) > String(myId);
   function joinElection(sc) {
-    if (!Number.isFinite(sc.createdAt) || typeof BroadcastChannel !== 'function') return;
+    const diagramKey = typeof sc.diagramKey === 'string' && sc.diagramKey ? sc.diagramKey : null;
+    if (election.diagramKey !== diagramKey) {
+      election.channel?.close();
+      election.channel = null;
+      election.diagramKey = diagramKey;
+      election.peers.clear();
+      recount();
+    }
+    if (!diagramKey || !Number.isFinite(sc.createdAt) || typeof BroadcastChannel !== 'function') return;
     if (election.id === null) election.id = (crypto.randomUUID && crypto.randomUUID()) || String(Math.random()).slice(2);
     election.key = { createdAt: sc.createdAt, seq: Number.isFinite(sc.seq) ? sc.seq : null };
     if (!election.channel) {
-      election.channel = new BroadcastChannel('openflowkit-card');
+      election.channel = new BroadcastChannel(`openflowkit-card:${diagramKey}`);
       election.channel.onmessage = (event) => {
         const peer = event.data;
         if (!peer || peer.id === election.id || !Number.isFinite(peer.createdAt) || !election.key) return;

@@ -199,6 +199,7 @@ export function useV2AgentBridge(options: V2AgentBridgeOptions): V2AgentBridge {
             pageId: page.id, name: page.name, nodes: page.nodes.length, connectors: page.connectors.length,
           })),
           app: 'openflowkit-editor',
+          canCreateDiagramPage: true,
         };
         check(await post(urls.hello, { document: info }, hold));
       };

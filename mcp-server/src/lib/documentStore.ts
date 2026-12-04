@@ -13,8 +13,8 @@ import {
 export class DocumentStore {
   private readonly documents = new Map<string, SceneDocumentV1>();
 
-  create(name: string): SceneDocumentV1 {
-    return this.track(createAgentDocument(name));
+  create(name: string, firstPageName?: string): SceneDocumentV1 {
+    return this.track(createAgentDocument(name, undefined, firstPageName));
   }
 
   get(id: string): SceneDocumentV1 {

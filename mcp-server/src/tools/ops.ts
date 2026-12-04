@@ -119,11 +119,12 @@ type DrawnOutput = {
 const drawnDsl = (input: Record<string, unknown>, output: DrawnOutput): string => output.converted?.dsl ?? String(input.dsl ?? '');
 
 /** The card for a drawn frame. The picture is best effort: the diagram is already drawn, so a failed export is a note, not an error. */
-async function cardFor(input: Record<string, unknown>, output: DrawnOutput, picture: (frameId: string, pageId: string) => Promise<string>): Promise<Card> {
+async function cardFor(input: Record<string, unknown>, output: DrawnOutput, documentId: string | null | undefined, picture: (frameId: string, pageId: string) => Promise<string>): Promise<Card> {
   let svg: string | null = null;
   if (output.frameId && output.pageId) svg = await picture(output.frameId, output.pageId).catch(() => null);
   return diagramCard({
     title: output.title || 'Diagram', svg, dsl: drawnDsl(input, output), appOrigin: DEFAULT_APP_ORIGIN,
+    ...(documentId && output.pageId && output.frameId ? { diagramKey: JSON.stringify([documentId, output.pageId, output.frameId]) } : {}),
     nodes: output.nodes ?? 0, connectors: output.connectors ?? 0,
     diagnostics: (output.diagnostics ?? []).filter(({ severity }) => severity !== 'info').map(({ severity, line, message }) => ({ severity, line, message })),
     losses: (output.converted?.losses ?? []).map((loss) => `line ${loss.line}: not converted: ${loss.message}`),
@@ -156,16 +157,19 @@ export function registerOpTools(server: McpServer, deps: OpToolDeps): void {
         ? text(wrap(await saveExport(output, savePath)))
         : opResult(output, wrap);
       // Only a host that can show the card gets it (see clientShowsApps); the text result is unchanged for everyone else.
-      const withCard = async (result: CallToolResult, output: unknown, picture: (frameId: string, pageId: string) => Promise<string>): Promise<CallToolResult> =>
+      const withCard = async (result: CallToolResult, output: unknown, documentKey: () => string | null | undefined, picture: (frameId: string, pageId: string) => Promise<string>): Promise<CallToolResult> =>
         DRAWING_OPS.has(op.name) && clientShowsApps(server.server.getClientCapabilities())
-          ? { ...result, structuredContent: { ...await cardFor(input, output as DrawnOutput, picture) } }
+          ? { ...result, structuredContent: { ...await cardFor(input, output as DrawnOutput, documentKey(), picture) } }
           : result;
       try {
         if (!documentId && !deps.bridge.connected) await deps.bridge.retryPort();
         if (!documentId && deps.bridge.connected) {
+          if (typeof input.newPageName === 'string' && deps.bridge.health().canCreateDiagramPage !== true) {
+            throw new Error('This paired editor cannot draw on a new page. Target an existing pageId, use file mode with documentId, or update the editor.');
+          }
           const output = await deps.bridge.call(op.name, input, requestedPage, agent);
           // Live: the diagram is on the user's canvas already, so no link; the card shows the frame as the editor drew it.
-          return await withCard(await respond(output), output, async (frameId, pageId) =>
+          return await withCard(await respond(output), output, () => deps.bridge.health().documentId, async (frameId, pageId) =>
             svgText(await deps.bridge.call('export', { format: 'svg', scope: 'selection', ids: [frameId] }, pageId, agent)));
         }
         const id = (typeof documentId === 'string' ? documentId : undefined) ?? deps.store.latest()?.id;
@@ -183,7 +187,7 @@ export function registerOpTools(server: McpServer, deps: OpToolDeps): void {
         const openInApp = link && link.length <= MAX_TEXT_LINK ? { openUrl: link } : {};
         return await withCard(
           await respond(result.output, (output) => ({ documentId: id, changed: result.changed, output, ...openInApp })),
-          result.output,
+          result.output, () => id,
           async (frameId, pageId) => svgText((await runAgentOp(AGENT_OPS.find(({ name }) => name === 'export')!,
             { format: 'svg', scope: 'selection', ids: [frameId] }, { document: result.document as SceneDocumentV1, pageId, capabilities })).output),
         );
@@ -200,8 +204,11 @@ export function registerDocumentTools(server: McpServer, deps: DocumentToolDeps)
   server.registerTool('openflow_create', {
     title: 'New document',
     description: 'Create an empty file-mode document in this process.',
-    inputSchema: { name: z.string().min(1).default('Untitled diagram') },
-  }, async ({ name }) => text(deps.store.create(name)));
+    inputSchema: {
+      name: z.string().min(1).default('Untitled diagram'),
+      firstPageName: z.string().trim().min(1).optional().describe('Name of the initially empty page.'),
+    },
+  }, async ({ name, firstPageName }) => text(deps.store.create(name, firstPageName)));
 
   server.registerTool('openflow_open', {
     title: 'Open a .openflow.json',
@@ -274,7 +281,7 @@ export function registerDocumentTools(server: McpServer, deps: DocumentToolDeps)
       bridge,
       mode: health.connected ? 'live-editor' : 'file',
       editor: health.connected
-        ? { documentId: health.documentId, name: health.documentName, pageId: health.pageId, pages: health.pages, lastSeenMs: health.lastSeenMs }
+        ? { documentId: health.documentId, name: health.documentName, pageId: health.pageId, pages: health.pages, lastSeenMs: health.lastSeenMs, canCreateDiagramPage: health.canCreateDiagramPage === true }
         : null,
       documents: deps.store.list().map(({ id, name }) => ({ documentId: id, name })),
       hint: health.connected

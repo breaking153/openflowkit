@@ -24,6 +24,7 @@ export interface BridgeClientInfo {
   readonly pageId: string;
   readonly pages: readonly BridgePageSummary[];
   readonly app: string;
+  readonly canCreateDiagramPage?: boolean;
 }
 
 export interface BridgeRequest {
@@ -50,6 +51,7 @@ export interface BridgeHealth {
   readonly pageId: string | null;
   readonly pages: readonly BridgePageSummary[];
   readonly lastSeenMs: number | null;
+  readonly canCreateDiagramPage?: boolean;
 }
 
 export const bridgeTokenHeader = 'x-openflowkit-token';

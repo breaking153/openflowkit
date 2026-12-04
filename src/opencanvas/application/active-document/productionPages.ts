@@ -1,4 +1,4 @@
-import type { DocumentCommand } from '../../domain/commands/types';
+import type { DocumentCommand, InsertPageCommand } from '../../domain/commands/types';
 import { createDefaultSceneLayer } from '../../domain/document/defaults';
 import type { SceneDocumentV1, ScenePage } from '../../domain/document/types';
 
@@ -28,7 +28,7 @@ export function buildProductionInsertPageCommand(
   pageId: string,
   name: string,
   diagramKind = 'flowchart'
-): DocumentCommand {
+): InsertPageCommand {
   const nextName = name.trim();
   if (!pageId.trim() || document.pages.some((page) => page.id === pageId)) {
     throw new Error('Page ID must be non-empty and unique.');

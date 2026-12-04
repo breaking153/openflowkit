@@ -18,18 +18,17 @@ export async function resolveAgentOpCommand<Input, Output>(
 }
 
 /**
- * Frame ids are unique across pages: an op that names a frame runs on the page holding it (a C4 view's own page).
- * An op that names a node (start_thread) does the same when no pageId was passed, the page in view lacks the node
- * and one other page holds it; C4 views share element ids, so with several it stays on its page and the op says
- * which hold it. With a pageId it stays there too, so a wrong one is an error, as list_threads's is.
+ * Without a named page, an op can find a frame or node on another page if exactly one page holds it.
+ * DSL copies and C4 views can share ids. When an agent names a page, a missing target fails on that page.
  */
 export function pageHolding({ document, pageId }: OpContext, input: unknown): string {
   const { frameId, nodeId, pageId: named } = (input ?? {}) as { frameId?: unknown; nodeId?: unknown; pageId?: unknown };
   const id = typeof frameId === 'string' ? frameId : typeof nodeId === 'string' ? nodeId : null;
-  if (id === null || (id === nodeId && typeof named === 'string')) return pageId;
+  if (id === null || typeof named === 'string') return pageId;
   const holders = document.pages.filter((page) => page.nodes.some((node) => node.id === id));
   if (holders.some((page) => page.id === pageId)) return pageId;
-  return (typeof frameId === 'string' || holders.length === 1 ? holders[0]?.id : undefined) ?? pageId;
+  if (typeof frameId === 'string' && holders.length > 1) throw new Error(`Frame "${frameId}" is on more than one page. Pass its pageId.`);
+  return holders.length === 1 ? holders[0]!.id : pageId;
 }
 
 export interface RunOpResult {

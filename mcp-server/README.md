@@ -97,6 +97,16 @@ codex plugin marketplace add openflowkit/openflowkit
 
 Then install **OpenFlowKit** from that marketplace in the Plugins Directory.
 
+For a local install from the repository root, run `node scripts/install-codex.mjs` with a current Codex CLI
+on your PATH. It links the skill and adds the MCP server if needed. It also installs a local Markdown
+prompt for Desktop's `/prompts:openflowkit` and prints the CLI slot to select from `/presets`.
+
+Restart Codex Desktop to refresh the local prompt menu. You can also send `/openflowkit` as a regular
+chat message to invoke the skill. In the CLI use `/presets` or `$openflowkit`.
+
+Add a topic to draw it. With a paired canvas, the skill reads open comments and revises the existing
+diagram. Without a paired canvas, it draws an editable `.openflow.json` file.
+
 ---
 
 ## Claude Desktop setup
@@ -147,6 +157,8 @@ last). Page-scoped ops (`update_diagram`, `move`, `style`, `delete`, `add_shape`
 | Tool | What it does |
 |---|---|
 | `create_diagram` / `update_diagram` | Compile DSL — or Mermaid, Structurizr DSL or D2, converted with a loss report — into a new frame, or replace one in place; one undo step |
+| Named diagram pages | Pass `newPageName` to `create_diagram` to draw on a new page in one undo step. Use `pageId` and `frameId` to verify or revise that view. In a new file, `openflow_create` accepts `firstPageName`. |
+| `show_document` | Show a page selector and previews in a single MCP Apps card. Pass `documentId` for file mode or omit it for the paired editor. |
 | `get_diagram` / `list_diagrams` | Read a frame's DSL, its drift from the canvas, and what the text cannot express |
 | `get_syntax` | The grammar, or one family's section |
 | `search_icons` / `find_icons_for` | Search 7,310 icons (AWS, Azure, Google Cloud, CNCF, developer logos, 5,148 Standard glyphs), or expand a concept ("cache", "queue", "auth") |

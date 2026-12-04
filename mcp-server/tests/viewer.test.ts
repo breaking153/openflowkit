@@ -67,6 +67,29 @@ const svg = (...parts: string[]) => `<svg xmlns="http://www.w3.org/2000/svg" vie
 const preview = (nodes: number, connectors: number, ...parts: string[]) => ({ structuredContent: { svg: svg(...parts), nodes, connectors } });
 const CARD = { title: 'Checkout', svg: svg(node('a'), node('b')), dsl: 'A -> B', nodes: 2, connectors: 1, openUrl: 'https://app.test/#/from/dsl?d=abc', diagnostics: [], losses: [] };
 
+it('switches document pages, updates the editor link, and discards an obsolete page request', async () => {
+  const card = await mount();
+  const later = { ...CARD, title: 'Sequence', openUrl: 'https://app.test/#/from/dsl?d=xyz' };
+  card.result({
+    title: 'Checkout design', documentId: 'doc', mode: 'file', pageId: 'p1',
+    pages: [{ pageId: 'p1', name: 'Ownership' }, { pageId: 'p2', name: 'Control' }, { pageId: 'p3', name: 'Sequence' }],
+    previews: [{ ...CARD, pageId: 'p1' }, { ...later, pageId: 'p3' }],
+  });
+  const select = card.$('page-select') as HTMLSelectElement;
+  expect(card.$('title').textContent).toBe('Checkout design');
+  expect(select.value).toBe('p1');
+  card.$('next-page').click();
+  const request = card.calls('tools/call').at(-1)!;
+  expect(request.params).toMatchObject({ name: 'preview_document_page', arguments: { documentId: 'doc', mode: 'file', pageId: 'p2' } });
+  card.$('next-page').click();
+  expect(select.value).toBe('p3');
+  card.send({ id: request.id!, result: { structuredContent: { ...CARD, pageId: 'p2', title: 'Control' } } });
+  await wait(0);
+  expect((card.$('img') as HTMLImageElement).alt).toBe('Sequence');
+  card.$('open').click();
+  expect(card.calls('ui/open-link').at(-1)?.params).toEqual({ url: later.openUrl });
+});
+
 describe('viewer: drawing while the model writes', () => {
   it('previews only complete lines, once per debounce window', async () => {
     const card = await mount();
@@ -237,8 +260,19 @@ describe('viewer: Claude sees what it drew', () => {
 });
 
 describe('viewer: older cards step back', () => {
-  const stamped = (createdAt: number, seq: number) => ({ ...CARD, createdAt, seq });
+  const stamped = (createdAt: number, seq: number, diagramKey = 'document/page/frame') => ({ ...CARD, createdAt, seq, diagramKey });
   const isSuperseded = (card: Awaited<ReturnType<typeof mount>>) => card.window.document.documentElement.classList.contains('superseded');
+
+  it('keeps separate diagrams and unkeyed hosted cards visible', async () => {
+    const first = await mount({}, { toolInfo: { id: 'a' } });
+    const second = await mount({}, { toolInfo: { id: 'b' } });
+    const hosted = await mount({}, { toolInfo: { id: 'c' } });
+    first.result(stamped(1000, 1));
+    second.result(stamped(2000, 2, 'document/other-page/frame'));
+    hosted.result({ ...CARD, createdAt: 3000, seq: 3 });
+    await wait(20);
+    expect([isSuperseded(first), isSuperseded(second), isSuperseded(hosted)]).toEqual([false, false, false]);
+  });
 
   it('greys out the older card, whichever mounts first (a reloaded chat mounts lazily)', async () => {
     const older = await mount({}, { toolInfo: { id: 'tool-1' } });

@@ -29,6 +29,7 @@ export interface CardInput {
   readonly diagnostics: readonly { severity: string; line: number; message: string }[];
   readonly losses: readonly string[];
   readonly appOrigin: string;
+  readonly diagramKey?: string;
 }
 
 export interface Card {
@@ -42,9 +43,10 @@ export interface Card {
   readonly connectors: number;
   readonly diagnostics: CardInput['diagnostics'];
   readonly losses: readonly string[];
+  /** Identity of an editable frame across revisions. Hosted renders have no persistent frame. */
+  readonly diagramKey?: string;
   /**
-   * When and in what order the server drew it: the viewer greys out every card older than the newest one in the
-   * conversation (Claude's "instance supersession" pattern). Server-minted, so a reloaded transcript keeps the order.
+   * When and in what order the server drew this revision, including on transcript reload.
    */
   readonly createdAt: number;
   readonly seq: number;
