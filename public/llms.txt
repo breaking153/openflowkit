@@ -34,8 +34,7 @@ Check `list_pages` and `list_diagrams`; read each target by `pageId` and `frameI
 
 Use `show_document` for a native multi-page chat card. If the tool is unavailable on a client that supports MCP Apps,
 show one native card per independent view. If the client cannot display MCP Apps, open the editable OpenFlowKit web
-editor. Show the paired document, or import the saved native file there and verify that every named page opens.
-Return the file and a verified editor URL when the user can reopen it.
+editor. Open the paired document or import the saved file and verify each page. Return the file and verified editor URL.
 Treat `openUrl` as a per-view DSL snapshot. When browser control is unavailable, provide the native file and editor entry.
 Use `screenshot` or page-scoped `export` for checking layout. Attach static images only when the user asks for them.
 
