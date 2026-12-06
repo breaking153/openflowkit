@@ -5,7 +5,7 @@ import { clientShowsApps, MAX_CARD_SVG_BYTES, PREVIEW_TOOL_META, VIEWER_TOOL_MET
 import { NOT_PAIRED } from '../lib/bridge.js';
 import { toolError } from '../lib/errors.js';
 import { loadFileCapabilities } from '../lib/fileCapabilities.js';
-import { openUrl } from '../lib/openLink.js';
+import { documentOpenUrl } from '../lib/openLink.js';
 import type { OpToolDeps } from './ops.js';
 
 const pageIdField = z.string().min(1);
@@ -59,16 +59,7 @@ function requirePage(view: DocumentView, pageId: string): Page {
 async function pagePreview(view: DocumentView, page: Page, theme: 'light' | 'dark') {
   const { pageId, name, nodes, connectors } = page;
   if (nodes + connectors === 0) return { pageId, title: name, nodes, connectors, noPreview: 'This page is empty.' };
-  const outline = await view.run('get_document', {}, pageId) as { nodes: { id: string; kind: string; parentId: string | null }[] };
-  const roots = outline.nodes.filter(({ parentId }) => parentId === null);
-  let link: string | null = null;
-  if (roots.length === 1 && roots[0]?.kind === 'frame') {
-    try {
-      const read = await view.run('get_diagram', { frameId: roots[0].id, pageId }, pageId) as { dsl?: string; edited?: boolean; revision?: string | null };
-      if (read.dsl && read.revision && read.edited === false) link = openUrl(read.dsl);
-    } catch { /* A hand-drawn frame can still be previewed. */ }
-  }
-  const counts = { pageId, title: name, nodes: outline.nodes.length - roots.filter(({ kind }) => kind === 'frame').length, connectors, openUrl: link };
+  const counts = { pageId, title: name, nodes, connectors };
   try {
     const exported = await view.run('export', { format: 'svg', scope: 'page', theme }, pageId) as { files: { text?: string }[] };
     const svg = exported.files[0]?.text;
@@ -91,6 +82,12 @@ export function registerDocumentView(server: McpServer, deps: OpToolDeps): void 
       const summary = { documentId: view.documentId, mode: view.mode, title: view.name, pageId: first.pageId, pages: view.pages };
       const content = [{ type: 'text' as const, text: JSON.stringify(summary) }];
       if (!clientShowsApps(server.server.getClientCapabilities())) return { content };
+      let documentUrl: string | null = null;
+      try {
+        const exported = await view.run('export', { format: 'json', scope: 'document' }, first.pageId) as { files: { text?: string }[] };
+        const json = exported.files[0]?.text;
+        if (json) documentUrl = documentOpenUrl(json, process.env.APP_ORIGIN || undefined);
+      } catch { /* The card can still preview pages without an editable link. */ }
       const previews = [];
       let bytes = 0;
       for (const page of [first, ...view.pages.filter(({ pageId }) => pageId !== first.pageId)].slice(0, PRELOAD_PAGES)) {
@@ -100,7 +97,7 @@ export function registerDocumentView(server: McpServer, deps: OpToolDeps): void 
         previews.push(preview);
         bytes += size;
       }
-      return { content, structuredContent: { ...summary, theme, previews } };
+      return { content, structuredContent: { ...summary, theme, documentUrl, previews } };
     } catch (error) {
       return toolError(error instanceof Error ? error.message : String(error));
     }

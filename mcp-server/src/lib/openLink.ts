@@ -18,3 +18,10 @@ export function openUrl(dsl: string, origin = DEFAULT_APP_ORIGIN): string | null
   const payload = encodeDslPayload(dsl);
   return payload.length > OPEN_LINK_MAX_PAYLOAD ? null : `${origin.replace(/\/+$/, '')}/#/from/dsl?d=${payload}`;
 }
+
+/** A browser-local editable copy. The selected page is appended by the card. */
+export function documentOpenUrl(json: string, origin = DEFAULT_APP_ORIGIN): string | null {
+  if (Buffer.byteLength(json) > 1024 * 1024) return null;
+  const payload = encodeDslPayload(json);
+  return payload.length > OPEN_LINK_MAX_PAYLOAD ? null : `${origin.replace(/\/+$/, '')}/#/from/document?d=${payload}`;
+}

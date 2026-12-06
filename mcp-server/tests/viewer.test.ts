@@ -67,13 +67,13 @@ const svg = (...parts: string[]) => `<svg xmlns="http://www.w3.org/2000/svg" vie
 const preview = (nodes: number, connectors: number, ...parts: string[]) => ({ structuredContent: { svg: svg(...parts), nodes, connectors } });
 const CARD = { title: 'Checkout', svg: svg(node('a'), node('b')), dsl: 'A -> B', nodes: 2, connectors: 1, openUrl: 'https://app.test/#/from/dsl?d=abc', diagnostics: [], losses: [] };
 
-it('switches document pages, updates the editor link, and discards an obsolete page request', async () => {
+it('keeps the selected page when an earlier preview arrives late', async () => {
   const card = await mount();
-  const later = { ...CARD, title: 'Sequence', openUrl: 'https://app.test/#/from/dsl?d=xyz' };
+  const documentUrl = 'https://app.test/#/from/document?d=xyz';
   card.result({
-    title: 'Checkout design', documentId: 'doc', mode: 'file', pageId: 'p1',
+    title: 'Checkout design', documentId: 'doc', mode: 'file', pageId: 'p1', documentUrl,
     pages: [{ pageId: 'p1', name: 'Ownership' }, { pageId: 'p2', name: 'Control' }, { pageId: 'p3', name: 'Sequence' }],
-    previews: [{ ...CARD, pageId: 'p1' }, { ...later, pageId: 'p3' }],
+    previews: [{ ...CARD, pageId: 'p1' }, { ...CARD, pageId: 'p3', title: 'Sequence' }],
   });
   const select = card.$('page-select') as HTMLSelectElement;
   expect(card.$('title').textContent).toBe('Checkout design');
@@ -87,7 +87,7 @@ it('switches document pages, updates the editor link, and discards an obsolete p
   await wait(0);
   expect((card.$('img') as HTMLImageElement).alt).toBe('Sequence');
   card.$('open').click();
-  expect(card.calls('ui/open-link').at(-1)?.params).toEqual({ url: later.openUrl });
+  expect(card.calls('ui/open-link').at(-1)?.params).toEqual({ url: documentUrl + '&p=p3' });
 });
 
 describe('viewer: drawing while the model writes', () => {
