@@ -87,6 +87,7 @@ export default function App(): React.JSX.Element {
             <Route path="/from/github/*" element={<FromGithubPage />} />
             <Route path="/map/github/*" element={<MapRoute />} />
             <Route path="/from/dsl" element={<FromDslPage />} />
+            <Route path="/from/document" element={<FromDslPage format="document" />} />
             <Route path="/v2/:id" element={<LegacyV2Redirect />} />
             <Route path="/connect" element={<HomeDocument then="?connect" />} />
             <Route path="*" element={<HomeDocument />} />

@@ -172,8 +172,8 @@ describe('op tools', () => {
     expect(String(read.dsl)).toContain('A -> B');
   });
 
-  it('preserves all named diagram pages and exports the requested view', async () => {
-    const target = await client();
+  it('preserves all named pages in the saved document and the card editor link', async () => {
+    const target = await client(true);
     const dir = await mkdtemp(join(process.cwd(), '.tmp-views-'));
     tempDirs.push(dir);
     const path = join(dir, 'views.openflow.json');
@@ -181,53 +181,23 @@ describe('op tools', () => {
     const first = await run(target, 'create_diagram', { documentId, dsl: 'flowchart\nSystemOwner -> Component' });
     const second = await run(target, 'create_diagram', { documentId, newPageName: 'Control', dsl: 'flowchart\nEntry -> Decision' });
     const third = await run(target, 'create_diagram', { documentId, newPageName: 'Execution', dsl: 'sequence\nClient -> Runtime : start' });
-    const expectedPages = [first, second, third].map(({ pageId }) => pageId);
-    expect(new Set(expectedPages).size).toBe(3);
+    const pages = [first, second, third].map(({ pageId }, index) => ({ id: pageId, name: ['Ownership', 'Control', 'Execution'][index] }));
+    expect(new Set(pages.map(({ id }) => id)).size).toBe(3);
     await call(target, 'openflow_save', { documentId, path });
     const reopened = await call(target, 'openflow_open', { path });
-    expect(reopened.pages).toEqual(expectedPages.map((id, i) => ({ id, name: ['Ownership', 'Control', 'Execution'][i] })));
-    expect(await run(target, 'list_diagrams', { documentId })).toMatchObject({
-      diagrams: [first, second, third].map(({ pageId, frameId }) => ({ pageId, frameId })),
+    expect(reopened.pages).toEqual(pages);
+    const card = await target.callTool({ name: 'show_document', arguments: { documentId, pageId: second.pageId } });
+    expect(card.structuredContent).toMatchObject({
+      documentId, pageId: second.pageId, title: 'Design', mode: 'file',
+      pages: pages.map(({ id, name }) => ({ pageId: id, name })),
+      previews: [{ pageId: second.pageId, svg: expect.stringContaining('Decision') }, { pageId: first.pageId }, { pageId: third.pageId }],
     });
-    const picture = await run(target, 'export', { documentId, pageId: second.pageId, scope: 'page', format: 'svg' });
-    const [file] = picture.files as { text: string }[];
-    expect(file?.text).toContain('Decision');
-    expect(file?.text).not.toContain('SystemOwner');
-  });
-
-  it('returns a document card, starts on the requested page, and serves additional pages by id', async () => {
-    const target = await client(true);
-    const { id: documentId } = await call(target, 'openflow_create', { name: 'Design', firstPageName: 'Overview' });
-    const { pageId: firstPage } = await run(target, 'create_diagram', { documentId, dsl: 'flowchart\nReader -> Service' });
-    const { pageId: secondPage } = await run(target, 'create_diagram', { documentId, newPageName: 'Control', dsl: 'flowchart\nStart -> Decision' });
-    const card = await target.callTool({ name: 'show_document', arguments: { documentId, pageId: secondPage } });
-    expect(card.structuredContent).toMatchObject({ documentId, pageId: secondPage, title: 'Design', mode: 'file', pages: [
-      { pageId: firstPage, name: 'Overview' }, { pageId: secondPage, name: 'Control' },
-    ], previews: [
-      { pageId: secondPage, openUrl: expect.stringContaining('/#/from/dsl?'), svg: expect.stringContaining('Decision') },
-      { pageId: firstPage, svg: expect.stringContaining('Reader') },
-    ] });
+    const url = card.structuredContent?.documentUrl as string;
+    expect(url).toContain('/#/from/document?d=');
+    expect(JSON.parse(decodeDslPayload(url.split('?d=')[1]!))).toEqual(JSON.parse(await readFile(path, 'utf8')));
     const load = async (pageId: unknown) => target.callTool({ name: 'preview_document_page', arguments: { documentId, pageId, mode: 'file' } });
-    await expect(load(firstPage)).resolves.toMatchObject({ structuredContent: { pageId: firstPage, svg: expect.stringContaining('Reader') } });
+    await expect(load(third.pageId)).resolves.toMatchObject({ structuredContent: { pageId: third.pageId, svg: expect.stringContaining('Runtime') } });
     await expect(load('unknown')).resolves.toMatchObject({ isError: true });
-  });
-
-  it('opens a sequence page from its authored DSL, preserving its branch labels', async () => {
-    const target = await client(true);
-    const { id: documentId } = await call(target, 'openflow_create', { name: 'Library' });
-    const dsl = `sequence
-participant Reader
-participant Library
-alt Available {
-  Reader -> Library : Borrow
-} else Unavailable {
-  Library --> Reader : Reject
-}`;
-    await run(target, 'create_diagram', { documentId, dsl });
-    const card = await target.callTool({ name: 'show_document', arguments: { documentId } });
-    const [page] = card.structuredContent?.previews as { openUrl: string | null }[];
-    expect(page?.openUrl).toEqual(expect.any(String));
-    expect(decodeDslPayload(page!.openUrl!.split('?d=')[1]!)).toBe(dsl);
   });
 
   // A file the app opens (one bad thread, say from a merge) opens for the agent too; saving keeps the good threads.

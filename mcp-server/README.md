@@ -158,7 +158,7 @@ last). Page-scoped ops (`update_diagram`, `move`, `style`, `delete`, `add_shape`
 |---|---|
 | `create_diagram` / `update_diagram` | Compile DSL — or Mermaid, Structurizr DSL or D2, converted with a loss report — into a new frame, or replace one in place; one undo step |
 | Named diagram pages | Pass `newPageName` to `create_diagram` to draw on a new page in one undo step. Use `pageId` and `frameId` to verify or revise that view. In a new file, `openflow_create` accepts `firstPageName`. |
-| `show_document` | Show a page selector and previews in a single MCP Apps card. Pass `documentId` for file mode or omit it for the paired editor. |
+| `show_document` | Switch pages in one MCP Apps card and open the whole document on the selected page. Pass `documentId` for file mode or omit it for the paired editor. |
 | `get_diagram` / `list_diagrams` | Read a frame's DSL, its drift from the canvas, and what the text cannot express |
 | `get_syntax` | The grammar, or one family's section |
 | `search_icons` / `find_icons_for` | Search 7,310 icons (AWS, Azure, Google Cloud, CNCF, developer logos, 5,148 Standard glyphs), or expand a concept ("cache", "queue", "auth") |

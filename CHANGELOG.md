@@ -11,7 +11,7 @@ separately; its changes are listed under *For developers* in each release.
 
 - The OpenFlowKit skill draws a file or applies canvas comments. The Codex installer adds a Desktop slash prompt and CLI preset.
 - MCP draws independent views on named pages. The skill opens the editable web editor when chat cards are unavailable.
-- `show_document` lets users switch between an OpenFlowKit document’s pages inside one MCP Apps card.
+- `show_document` lets users switch pages in one MCP Apps card and open the full editable document on the selected page.
 
 ## [2.2.0] — 2026-11-07
 

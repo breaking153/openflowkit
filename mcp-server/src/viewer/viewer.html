@@ -153,6 +153,14 @@
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   const OPEN_URL = /^https:\/\/[^/]+\/#\/from\/dsl\?d=[A-Za-z0-9_-]+$/;
+  const DOCUMENT_URL = /^(?:https:\/\/[^/]+|http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?)\/#\/from\/document\?d=[A-Za-z0-9_-]+$/;
+  function editorUrl(sc) {
+    if (documentCard) {
+      const url = documentCard.documentUrl;
+      return typeof url === 'string' && DOCUMENT_URL.test(url) ? `${url}&p=${encodeURIComponent(sc.pageId)}` : null;
+    }
+    return typeof sc.openUrl === 'string' && OPEN_URL.test(sc.openUrl) ? sc.openUrl : null;
+  }
   function showHint(text) { const hint = $('hint'); hint.hidden = !text; hint.textContent = text; }
   const noteLines = (sc) => [
     ...(sc.diagnostics || []).map((d) => `${d.severity}${d.line ? ` (line ${d.line})` : ''}: ${d.message}`),
@@ -235,18 +243,21 @@
     $('title').textContent = documentTitle || sc.title || 'Diagram';
     document.title = documentTitle || sc.title || 'OpenFlowKit diagram';
     $('meta').textContent = `${plural(sc.nodes ?? 0, 'node')} · ${plural(sc.connectors ?? 0, 'connector')}`;
-    const linkOk = typeof sc.openUrl === 'string' && OPEN_URL.test(sc.openUrl);
+    const linkOk = editorUrl(sc) !== null;
+    const linkHint = documentCard
+      ? 'Use the paired canvas or import the saved .openflow.json file to edit all pages.'
+      : 'Open in OpenFlowKit is unavailable: no editor link was provided.';
     joinElection(sc);
     $('open').disabled = !linkOk;
-    $('open').title = linkOk ? '' : 'No link: no valid editor address was provided for this diagram.';
+    $('open').title = linkOk ? '' : linkHint;
     if (noPreview !== null) {
       $('download').hidden = true;
       img.removeAttribute('src');
       clearLive();
-      showHint(linkOk ? `${noPreview} Open it in OpenFlowKit to see it.` : noPreview);
+      showHint(linkOk ? `${noPreview} Open it in OpenFlowKit to see it.` : documentCard ? `${noPreview} ${linkHint}` : noPreview);
       return;
     }
-    showHint(linkOk ? '' : 'Open in OpenFlowKit is unavailable: no editor link was provided.');
+    showHint(linkOk ? '' : linkHint);
     $('download').hidden = !host.download;
     const notes = noteLines(sc);
     $('notes').hidden = notes.length === 0;
@@ -547,8 +558,8 @@
 
   // --- Buttons ------------------------------------------------------------------------------------
   $('open').onclick = () => {
-    if (!data || !OPEN_URL.test(String(data.openUrl))) return;
-    request('ui/open-link', { url: data.openUrl }).catch(() => showHint('The host declined to open the link.'));
+    const url = data && editorUrl(data);
+    if (url) request('ui/open-link', { url }).catch(() => showHint('The host declined to open the link.'));
   };
   // Only shown when the host advertises hostCapabilities.downloadFile (spec.types.ts, McpUiDownloadFileRequest).
   $('download').onclick = () => {

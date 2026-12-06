@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { decodeDslPayload, encodeDslPayload, openUrl } from '../src/lib/openLink.js';
+import { decodeDslPayload, documentOpenUrl, encodeDslPayload, openUrl } from '../src/lib/openLink.js';
 
 describe('openLink', () => {
   it('round-trips unicode DSL as unpadded base64url', () => {
@@ -16,7 +16,10 @@ describe('openLink', () => {
     expect(decodeDslPayload(url.split('?d=')[1]!)).toBe('A -> B');
   });
 
-  it('returns null past the 32 KB payload cap', () => {
-    expect(openUrl(randomBytes(40_000).toString('hex'))).toBeNull();
+  it('keeps editor URLs within the encoded and decoded limits', () => {
+    const largePayload = randomBytes(40_000).toString('hex');
+    expect(openUrl(largePayload)).toBeNull();
+    expect(documentOpenUrl(largePayload)).toBeNull();
+    expect(documentOpenUrl('a'.repeat(1024 * 1024 + 1))).toBeNull();
   });
 });

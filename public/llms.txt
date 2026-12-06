@@ -32,10 +32,10 @@ Check `list_pages` and `list_diagrams`; read each target by `pageId` and `frameI
 
 ## Show the result
 
-Use `show_document` for a native multi-page chat card. If the tool is unavailable on a client that supports MCP Apps,
-show one native card per independent view. If the client cannot display MCP Apps, open the editable OpenFlowKit web
-editor. Open the paired document or import the saved file and verify each page. Return the file and verified editor URL.
-Treat `openUrl` as a per-view DSL snapshot. When browser control is unavailable, provide the native file and editor entry.
+Use `show_document` for a native multi-page card. Its document link opens all pages and selects the card's current page.
+For editable delivery, use the paired canvas or import the full `.openflow.json` into one document. Check the editor's
+Pages menu for all named views. If the document link is unavailable, return the saved file and the editor import entry.
+Use `/from/dsl` links only for single diagrams. They recreate the linked view on one page.
 Use `screenshot` or page-scoped `export` for checking layout. Attach static images only when the user asks for them.
 
 ## Change a diagram

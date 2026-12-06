@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { deflateRawSync } from 'node:zlib';
+import { createEmptyV2Document } from '../src/opencanvas/presentation/v2/v2Document';
 import { expect, test, type Page } from './test';
 
 // The MCP Apps viewer (mcp-server/src/viewer/viewer.html) inside a fake host on another origin.
@@ -116,28 +118,48 @@ test('a diagram too large to preview keeps Open in OpenFlowKit and says why @gat
   await expect.poll(async () => (await sent(page, 'ui/open-link')).map((m) => m.params)).toEqual([{ url: OPEN_URL }]);
 });
 
-test('a multi-page MCP card switches images with the keyboard and opens the selected view @gate', async ({ page }) => {
+test('a multi-page MCP card opens the same editable document on the selected page @gate', async ({ page, baseURL, context }) => {
   const previews = [
-    { ...base, pageId: 'first', title: 'System components', openUrl: OPEN_URL },
-    { ...base, pageId: 'second', title: 'Request sequence', openUrl: 'https://app.test/#/from/dsl?d=def' },
+    { ...base, pageId: 'first', title: 'System components' },
+    { ...base, pageId: 'second', title: 'Request sequence' },
+    { ...base, pageId: 'third', title: 'Access rules' },
   ];
+  const document = createEmptyV2Document('demo', 'Test document');
+  const pages = previews.map(({ pageId, title }) => ({ ...document.pages[0]!, id: pageId, name: title }));
+  const payload = deflateRawSync(JSON.stringify({ ...document, pages })).toString('base64url');
+  const documentUrl = `${baseURL}/#/from/document?d=${payload}`;
   const viewer = await openHost(page, {
-    documentId: 'demo', title: 'Test document', mode: 'file', pageId: 'first',
+    documentId: 'demo', title: 'Test document', mode: 'file', pageId: 'first', documentUrl,
     pages: previews.map(({ pageId, title }) => ({ pageId, name: title })), previews,
   });
   const picker = viewer.getByRole('combobox', { name: 'Page' });
-  await expect(picker).toHaveValue('first');
-  await expect(viewer.getByAltText('System components')).toBeVisible();
   const next = viewer.getByRole('button', { name: 'Next page' });
   await next.focus();
   await next.press('Enter');
   await expect(picker).toHaveValue('second');
   await expect(viewer.getByAltText('Request sequence')).toBeVisible();
-  await expect(next).toBeDisabled();
-  await viewer.getByRole('button', { name: 'Open in OpenFlowKit' }).click();
-  await expect.poll(async () => (await sent(page, 'ui/open-link')).map((message) => message.params))
-    .toEqual([{ url: previews[1]!.openUrl }]);
-  await picker.selectOption('first');
-  await expect(picker).toHaveValue('first');
-  await expect(viewer.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+  const editor = await context.newPage();
+  let openedDocument: string | undefined;
+  for (const [index, target] of [previews[1]!, previews[2]!].entries()) {
+    await picker.selectOption(target.pageId);
+    const url = `${documentUrl}&p=${target.pageId}`;
+    await viewer.getByRole('button', { name: 'Open in OpenFlowKit' }).click();
+    await expect.poll(async () => (await sent(page, 'ui/open-link'))[index]?.params).toEqual({ url });
+    await editor.goto(url);
+    await expect(editor).toHaveURL(/#\/d\//);
+    openedDocument ??= editor.url();
+    expect(editor.url()).toBe(openedDocument);
+    await expect(editor.getByRole('button', { name: `Pages (current: ${target.title})` })).toHaveText('3 pages');
+    if (index === 0) {
+      await editor.getByRole('button', { name: 'Test document', exact: true }).click();
+      const title = editor.getByRole('textbox', { name: 'Diagram title' });
+      await title.fill('Edited document');
+      await title.press('Enter');
+      await expect(editor.getByRole('button', { name: 'Edited document' })).toBeVisible();
+      await expect(editor.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+      await editor.getByRole('button', { name: 'Pages (current: Request sequence)' }).click();
+      for (const other of previews) await expect(editor.getByText(other.title, { exact: true })).toBeVisible();
+    }
+  }
+  await expect(editor.getByRole('button', { name: 'Edited document' })).toBeVisible();
 });
