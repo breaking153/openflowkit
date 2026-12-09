@@ -20,11 +20,12 @@ import { loadFileCapabilities } from '../lib/fileCapabilities.js';
 import { svgBeside, tryWriteSvgBeside } from '../lib/svgBeside.js';
 import { toolError } from '../lib/errors.js';
 import { clientShowsApps, diagramCard, VIEWER_TOOL_META, type Card } from '../lib/card.js';
-import { DEFAULT_APP_ORIGIN, openUrl } from '../lib/openLink.js';
+import { openUrl } from '../lib/openLink.js';
 
 export interface OpToolDeps {
   readonly store: DocumentStore;
   readonly bridge: LiveBridge;
+  readonly appOrigin: string | null;
 }
 
 const documentIdField = z.string().min(1).optional()
@@ -119,11 +120,11 @@ type DrawnOutput = {
 const drawnDsl = (input: Record<string, unknown>, output: DrawnOutput): string => output.converted?.dsl ?? String(input.dsl ?? '');
 
 /** The card for a drawn frame. The picture is best effort: the diagram is already drawn, so a failed export is a note, not an error. */
-async function cardFor(input: Record<string, unknown>, output: DrawnOutput, documentId: string | null | undefined, picture: (frameId: string, pageId: string) => Promise<string>): Promise<Card> {
+async function cardFor(input: Record<string, unknown>, output: DrawnOutput, documentId: string | null | undefined, appOrigin: string | null, picture: (frameId: string, pageId: string) => Promise<string>): Promise<Card> {
   let svg: string | null = null;
   if (output.frameId && output.pageId) svg = await picture(output.frameId, output.pageId).catch(() => null);
   return diagramCard({
-    title: output.title || 'Diagram', svg, dsl: drawnDsl(input, output), appOrigin: DEFAULT_APP_ORIGIN,
+    title: output.title || 'Diagram', svg, dsl: drawnDsl(input, output), appOrigin,
     ...(documentId && output.pageId && output.frameId ? { diagramKey: JSON.stringify([documentId, output.pageId, output.frameId]) } : {}),
     nodes: output.nodes ?? 0, connectors: output.connectors ?? 0,
     diagnostics: (output.diagnostics ?? []).filter(({ severity }) => severity !== 'info').map(({ severity, line, message }) => ({ severity, line, message })),
@@ -159,7 +160,7 @@ export function registerOpTools(server: McpServer, deps: OpToolDeps): void {
       // Only a host that can show the card gets it (see clientShowsApps); the text result is unchanged for everyone else.
       const withCard = async (result: CallToolResult, output: unknown, documentKey: () => string | null | undefined, picture: (frameId: string, pageId: string) => Promise<string>): Promise<CallToolResult> =>
         DRAWING_OPS.has(op.name) && clientShowsApps(server.server.getClientCapabilities())
-          ? { ...result, structuredContent: { ...await cardFor(input, output as DrawnOutput, documentKey(), picture) } }
+          ? { ...result, structuredContent: { ...await cardFor(input, output as DrawnOutput, documentKey(), deps.appOrigin, picture) } }
           : result;
       try {
         if (!documentId && !deps.bridge.connected) await deps.bridge.retryPort();
@@ -183,7 +184,7 @@ export function registerOpTools(server: McpServer, deps: OpToolDeps): void {
         const result = await runAgentOp(op, input, { document, pageId, capabilities, ...(agent ? { client: agent } : {}) });
         if (result.changed) deps.store.set(result.document as never);
         // File mode: the diagram lives only in this process until openflow_save, so the link is how a person sees it now.
-        const link = DRAWING_OPS.has(op.name) ? openUrl(drawnDsl(input, result.output as DrawnOutput)) : null;
+        const link = DRAWING_OPS.has(op.name) ? openUrl(drawnDsl(input, result.output as DrawnOutput), deps.appOrigin) : null;
         const openInApp = link && link.length <= MAX_TEXT_LINK ? { openUrl: link } : {};
         return await withCard(
           await respond(result.output, (output) => ({ documentId: id, changed: result.changed, output, ...openInApp })),

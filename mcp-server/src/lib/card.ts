@@ -28,14 +28,14 @@ export interface CardInput {
   readonly connectors: number;
   readonly diagnostics: readonly { severity: string; line: number; message: string }[];
   readonly losses: readonly string[];
-  readonly appOrigin: string;
+  readonly appOrigin: string | null;
   readonly diagramKey?: string;
 }
 
 export interface Card {
   readonly title: string;
   readonly svg?: string;
-  /** Set instead of `svg` when there is no picture to show; the viewer says it and keeps "Open in OpenFlowKit". */
+  /** Set instead of `svg` when there is no picture to show. */
   readonly noPreview?: string;
   readonly dsl: string;
   readonly openUrl: string | null;
@@ -56,7 +56,7 @@ let cardSeq = 0;
 
 export function diagramCard({ svg, appOrigin, losses, ...rest }: CardInput): Card {
   const link = openUrl(rest.dsl, appOrigin);
-  const allLosses = link ? losses : [...losses, 'too large to open by link; download the file instead'];
+  const allLosses = link || appOrigin === null ? losses : [...losses, 'too large to open by link; download the file instead'];
   const bytes = svg === null ? 0 : Buffer.byteLength(svg, 'utf8');
   const picture = svg !== null && bytes <= MAX_CARD_SVG_BYTES
     ? { svg }

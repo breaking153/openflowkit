@@ -14,14 +14,15 @@ export function decodeDslPayload(payload: string): string {
 }
 
 /** The link, or null when the payload is over the cap (long URLs get truncated by hosts and browsers). */
-export function openUrl(dsl: string, origin = DEFAULT_APP_ORIGIN): string | null {
+export function openUrl(dsl: string, origin: string | null = DEFAULT_APP_ORIGIN): string | null {
+  if (origin === null) return null;
   const payload = encodeDslPayload(dsl);
   return payload.length > OPEN_LINK_MAX_PAYLOAD ? null : `${origin.replace(/\/+$/, '')}/#/from/dsl?d=${payload}`;
 }
 
-/** A browser-local editable copy. The selected page is appended by the card. */
-export function documentOpenUrl(json: string, origin = DEFAULT_APP_ORIGIN): string | null {
-  if (Buffer.byteLength(json) > 1024 * 1024) return null;
+/** A browser-local editable copy of the whole document. */
+export function documentOpenUrl(json: string, origin: string | null = DEFAULT_APP_ORIGIN): string | null {
+  if (origin === null || Buffer.byteLength(json) > 1024 * 1024) return null;
   const payload = encodeDslPayload(json);
   return payload.length > OPEN_LINK_MAX_PAYLOAD ? null : `${origin.replace(/\/+$/, '')}/#/from/document?d=${payload}`;
 }

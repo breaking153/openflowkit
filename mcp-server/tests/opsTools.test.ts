@@ -15,8 +15,8 @@ import { decodeDslPayload } from '../src/lib/openLink.js';
 const tempDirs: string[] = [];
 afterAll(async () => { await Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true }))); });
 
-async function client(apps = false): Promise<Client> {
-  const { server } = createServerWithDeps({ log: () => undefined });
+async function client(apps = false, appOrigin?: string): Promise<Client> {
+  const { server } = createServerWithDeps({ log: () => undefined, ...(appOrigin ? { appOrigin } : {}) });
   const instance = new Client({ name: 'test', version: '0.0.0' }, apps ? { capabilities: { extensions: { 'io.modelcontextprotocol/ui': {} } } } : {});
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverTransport), instance.connect(clientTransport)]);
@@ -172,8 +172,8 @@ describe('op tools', () => {
     expect(String(read.dsl)).toContain('A -> B');
   });
 
-  it('preserves all named pages in the saved document and the card editor link', async () => {
-    const target = await client(true);
+  it('previews all saved pages and supplies the full document link to clients without cards', async () => {
+    const target = await client(true, 'http://127.0.0.1:43120');
     const dir = await mkdtemp(join(process.cwd(), '.tmp-views-'));
     tempDirs.push(dir);
     const path = join(dir, 'views.openflow.json');
@@ -193,8 +193,12 @@ describe('op tools', () => {
       previews: [{ pageId: second.pageId, svg: expect.stringContaining('Decision') }, { pageId: first.pageId }, { pageId: third.pageId }],
     });
     const url = card.structuredContent?.documentUrl as string;
-    expect(url).toContain('/#/from/document?d=');
+    expect(url).toMatch(/^http:\/\/127\.0\.0\.1:43120\/#\/from\/document\?d=/);
     expect(JSON.parse(decodeDslPayload(url.split('?d=')[1]!))).toEqual(JSON.parse(await readFile(path, 'utf8')));
+    const plain = await client(false, 'http://127.0.0.1:43120');
+    await call(plain, 'openflow_open', { path });
+    const plainView = await call(plain, 'show_document', { documentId });
+    expect(plainView).toMatchObject({ documentId, documentUrl: url });
     const load = async (pageId: unknown) => target.callTool({ name: 'preview_document_page', arguments: { documentId, pageId, mode: 'file' } });
     await expect(load(third.pageId)).resolves.toMatchObject({ structuredContent: { pageId: third.pageId, svg: expect.stringContaining('Runtime') } });
     await expect(load('unknown')).resolves.toMatchObject({ isError: true });

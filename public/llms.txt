@@ -5,11 +5,11 @@
 
 Treat `/openflowkit` sent as a chat message like `$openflowkit`. Use any following text as the drawing or revision request.
 
-Run `npx -y openflowkit mcp` for a local MCP connection. The hosted server at `https://mcp.openflowkit.com/mcp` renders cards.
+Use the installed local OpenFlowKit MCP for drawing, editing, and preview. If needed, run `npx -y openflowkit mcp` locally.
 
 ## Choose the workflow
 
-Check the exposed tool schemas. Call `whoami` for local pairing; a failed call gives no pairing status.
+Check the tool schemas and call `whoami` for local pairing. If unpaired, use file mode or the local Connect agent page reported by `server_info`.
 Validate each diagram with `validate_openflow_dsl` when exposed. Correct errors and check conversion losses against the design.
 In file mode, call `openflow_create`, then `create_diagram` and `openflow_save` with its `documentId`. Use a new
 `.openflow.json` path. In live mode, honor targets and inspect page/selection
@@ -23,20 +23,18 @@ is ambiguous. Use targeted tools for hand-drawn diagrams and small changes. Veri
 Use one named page per diagram, including separate ownership, business control, execution and data views when needed.
 Keep the requested Markdown and Mermaid. Align labels and relation semantics with it. Index each view by a stable
 logical ID and chapter, and record its real page and frame IDs separately. Update only affected views.
-For a new file-mode document, use `firstPageName` when advertised and draw the first view on its initial page.
-Draw further views sequentially with `create_diagram` and `newPageName`, or pass `pageId` for a dedicated existing
-page. In live mode use `newPageName` only when `whoami.editor.canCreateDiagramPage` is true. C4 workspaces create
-their own pages and redraw them together. If page creation is unavailable, use dedicated pages, separate editable files,
-or one hosted render_diagram call per view as supported. Never stack independent diagrams as the fallback.
+For a new file, use `firstPageName` when supported. Draw further views sequentially with `create_diagram` and `newPageName`,
+or pass the `pageId` of a dedicated existing page. In live mode use `newPageName` only when `whoami.editor.canCreateDiagramPage`
+is true. C4 workspaces manage their own pages. If page creation is unavailable, use separate local editable files.
 Check `list_pages` and `list_diagrams`; read each target by `pageId` and `frameId`. In file mode, save and reopen the whole document.
 
 ## Show the result
 
-Use `show_document` for a native multi-page card. Its document link opens all pages and selects the card's current page.
-For editable delivery, use the paired canvas or import the full `.openflow.json` into one document. Check the editor's
-Pages menu for all named views. If the document link is unavailable, return the saved file and the editor import entry.
-Use `/from/dsl` links only for single diagrams. They recreate the linked view on one page.
-Use `screenshot` or page-scoped `export` for checking layout. Attach static images only when the user asks for them.
+Use `show_document` for the native preview card and pass `pageId` to choose its initial page. In the reply after the card,
+return the local `documentUrl` as a named Markdown link to the full editable document. Use that same URL with a browser
+target in `mcp__codex_app__open_in_codex` when the user explicitly asks to open the editor in Codex. If the link is unavailable,
+give the saved `.openflow.json` for local import.
+Use `screenshot` or page-scoped `export` to check layout. Use static images as deliverables only on request.
 
 ## Change a diagram
 

@@ -9,7 +9,7 @@ There are two ways in. Pick by where your agent runs.
 | --- | --- | --- |
 | **For** | Claude Code, Claude Desktop, Cursor, VS Code, Codex, Windsurf | claude.ai, Claude Desktop, ChatGPT |
 | **Install** | One command or one click. Your agent runs `npx -y openflowkit mcp` on your computer (Node 20.11 or newer) | Paste `https://mcp.openflowkit.com/mcp`. Nothing to install |
-| **Draws** | On the canvas you have open, one undo step per change. With no editor open, in `.openflow.json` files in your repo | A diagram card in the chat, with **Open in OpenFlowKit**. Not on your open canvas |
+| **Draws** | On the canvas you have open, one undo step per change. With no editor open, in `.openflow.json` files in your repo | A preview card in the chat and a separate editor link |
 | **Tools** | All of them: see [MCP server](/mcp-server/) | Drawing and the grammar only. No files, no live canvas, no repo tools |
 
 The app has the same steps. Open **Connect agent** in the editor and pick your client under **Your agent**. Step 1
@@ -72,8 +72,8 @@ too. It draws cards in the chat, not on your canvas.
 
 :::note[Cards in the chat, not your canvas]
 A chat app runs in the cloud and cannot reach the editor on your computer. It draws a diagram card in the chat
-instead. Each card has **Open in OpenFlowKit**, which opens an editable copy in the app. To have an agent draw on
-the canvas you have open, use one of the local clients on this page.
+with a separate link to open an editable copy. To have an agent draw on the canvas you have open, use one of the local
+clients on this page.
 :::
 
 The URL for both:
@@ -106,12 +106,11 @@ settings; its menus change often, so look for "connectors" there.
 
 ### What the card does
 
-- Shows the diagram with zoom, Download and **Open in OpenFlowKit**.
+- Shows the diagram with zoom and Download. The tool result supplies the separate editor link.
 - Where the host supports it, the card draws itself while the model is still writing, and sends Claude a small
   picture of the result so it can see what it drew.
-- When a newer diagram card appears, older ones grey out with an **Earlier version** label. Hovering brings one
-  back, and it still opens.
-- The endpoint stores nothing. The diagram travels to the app inside the Open link itself.
+- When a newer revision of a diagram appears, its earlier card dims. Hovering brings it forward again.
+- The editor link carries the diagram in its fragment.
 
 ### If the connector does not work
 

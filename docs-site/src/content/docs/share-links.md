@@ -65,7 +65,7 @@ code in **Diagram as code**, drawn and ready to change.
 - **The link never changes.** It is the code at the moment you copied it. Copy again after you
   edit.
 
-Your agent's MCP viewer uses the same link for **Open in OpenFlowKit**.
+The MCP tool result uses this format for its separate diagram editor link.
 
 ## What is not allowed
 

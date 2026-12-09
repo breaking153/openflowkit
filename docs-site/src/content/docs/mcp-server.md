@@ -12,7 +12,7 @@ OpenFlowKit has one set of agent tools. Pick the row for where your agent runs:
 | Your agent runs… | How to connect | What it can do |
 | --- | --- | --- |
 | **On your computer**: Claude Code, Cursor, VS Code, Claude Desktop, Windsurf | This MCP server | Everything: draws on your open canvas (one undo step per change), edits `.openflow.json` files, maps a codebase, takes screenshots |
-| **In a chat app**: claude.ai, ChatGPT | Add a custom connector with `https://mcp.openflowkit.com/mcp` ([steps](/connect-your-agent/#claudeai-and-chatgpt)) | Draws a diagram in the chat as a card, with zoom and Open in OpenFlowKit |
+| **In a chat app**: claude.ai, ChatGPT | Add a custom connector with `https://mcp.openflowkit.com/mcp` ([steps](/connect-your-agent/#claudeai-and-chatgpt)) | Draws a diagram in the chat as a preview card and returns an editor link |
 | **In your browser** (experimental) | Nothing to install: [WebMCP](/webmcp/) | Reads and edits the diagram you have open |
 
 The server is a stdio process on your machine. It needs no API key of its own and returns
@@ -20,8 +20,7 @@ deterministic results: your MCP client's model does the thinking.
 
 **Where the diagram shows up.** In live mode (**Connect agent** in the app) it is drawn on the canvas you have open.
 In file mode it is the `.openflow.json` you save, and the result carries an `openUrl` that opens it in the app. Hosts
-that support MCP Apps (Claude Desktop, VS Code) also show a card under the tool call: the picture, zoom, and Open in
-OpenFlowKit.
+that support MCP Apps (Claude Desktop, VS Code) also show a preview card with zoom under the tool call.
 
 **In claude.ai or ChatGPT** the hosted endpoint draws cards in the chat, not on your canvas. It stores nothing and has
 no file, live-editor or codebase tools, so use this server for those.

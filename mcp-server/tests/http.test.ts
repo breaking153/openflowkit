@@ -71,9 +71,9 @@ describe('remote MCP endpoint', () => {
     expect(out.openUrl.startsWith('https://app.test/#/from/dsl?d=')).toBe(true);
     expect(decodeDslPayload(out.openUrl.split('?d=')[1]!)).toBe(out.dsl);
     expect(out.dsl).toBe(FLOW);
-    // structuredContent never reaches the model: the text carries the summary and the canonical DSL, not the SVG.
+    // The link and DSL are both available to clients that read the text result.
     const text = (result.content as { text: string }[])[0]!.text;
-    expect(text).toBe(`Login: 3 nodes, 2 connectors, 0 warnings\n\`\`\`\n${FLOW.trimEnd()}\n\`\`\``);
+    expect(text).toBe(`Login: 3 nodes, 2 connectors, 0 warnings\n[Open in OpenFlowKit](${out.openUrl})\n\`\`\`\n${FLOW.trimEnd()}\n\`\`\``);
     expect(text).not.toContain('<svg');
     await client.close();
   });

@@ -107,6 +107,9 @@ chat message to invoke the skill. In the CLI use `/presets` or `$openflowkit`.
 Add a topic to draw it. With a paired canvas, the skill reads open comments and revises the existing
 diagram. Without a paired canvas, it draws an editable `.openflow.json` file.
 
+Local MCP builds bundle the matching web editor. The multi-page card previews pages in chat. The skill returns a separate
+link that opens the full document in the bundled editor.
+
 ---
 
 ## Claude Desktop setup
@@ -158,7 +161,7 @@ last). Page-scoped ops (`update_diagram`, `move`, `style`, `delete`, `add_shape`
 |---|---|
 | `create_diagram` / `update_diagram` | Compile DSL — or Mermaid, Structurizr DSL or D2, converted with a loss report — into a new frame, or replace one in place; one undo step |
 | Named diagram pages | Pass `newPageName` to `create_diagram` to draw on a new page in one undo step. Use `pageId` and `frameId` to verify or revise that view. In a new file, `openflow_create` accepts `firstPageName`. |
-| `show_document` | Switch pages in one MCP Apps card and open the whole document on the selected page. Pass `documentId` for file mode or omit it for the paired editor. |
+| `show_document` | Preview pages in one MCP Apps card and return a separate full-document `documentUrl`. Pass `documentId` for file mode or omit it for the paired editor. |
 | `get_diagram` / `list_diagrams` | Read a frame's DSL, its drift from the canvas, and what the text cannot express |
 | `get_syntax` | The grammar, or one family's section |
 | `search_icons` / `find_icons_for` | Search 7,310 icons (AWS, Azure, Google Cloud, CNCF, developer logos, 5,148 Standard glyphs), or expand a concept ("cache", "queue", "auth") |
@@ -261,9 +264,8 @@ https://mcp.openflowkit.com/mcp
   Owner can add one.
 - **ChatGPT:** where your plan allows custom connectors (developer mode), create one with the same URL.
 
-Ask for a diagram and it appears in the chat as a card: the picture, zoom, and **Open in OpenFlowKit**, which opens
-an editable copy in the app. It does not draw on the canvas you have open; for that, run the local server. The
-diagram rides in the link's `#fragment`, so opening it sends the diagram to no server. Where the host supports it, the
+Ask for a diagram to preview it in a chat card with zoom. The tool result supplies a separate editor link.
+The diagram rides in the link's `#fragment`, so opening it sends the diagram to no server. Where the host supports it, the
 card draws itself while the model writes, sends Claude a small picture of the result, and older cards grey out as
 **Earlier version** when a newer one arrives.
 
@@ -276,7 +278,7 @@ nothing**. It has no file system, live editor, discovery or document tools: for 
 
 | Where your agent runs | What you see |
 |---|---|
-| Claude Desktop, VS Code (MCP Apps hosts), local server | A card under the tool call: picture, zoom, Open in OpenFlowKit |
+| Claude Desktop, VS Code (MCP Apps hosts), local server | A preview card under the tool call and an editor link in the result |
 | Claude Code, Codex, any terminal, file mode | The `.openflow.json` you save, and an `openUrl` in the result that opens the diagram in the app |
 | Any client, live mode (**Connect agent** in the app) | The diagram is drawn on the canvas you have open, one undo step per change |
 | claude.ai, ChatGPT, hosted endpoint | A card in the chat |
@@ -303,7 +305,7 @@ The same server also runs on Node: `npm run build && PORT=8787 npm run start:htt
 | `PORT` | `8787` | Listen port. |
 | `HOST` | `127.0.0.1` | Bind address. Anything but localhost requires `OPENFLOWKIT_ALLOWED_HOSTS`. |
 | `OPENFLOWKIT_ALLOWED_HOSTS` | none | Comma-separated hostnames (no port) the `Host` header may carry (DNS-rebinding protection). Localhost is always allowed when bound to localhost. |
-| `APP_ORIGIN` | `https://app.openflowkit.com` | Origin of the open-in-app link: `<origin>/#/from/dsl?d=<base64url(deflate-raw(dsl))>`. Over 32 KB the link is dropped and `losses` says so. |
+| `APP_ORIGIN` | Bundled editor for stdio, `https://app.openflowkit.com` for hosted HTTP | Explicit editor origin for card links. Links are omitted when the payload exceeds 32 KB or an editor is unavailable. |
 
 The Worker reads `APP_ORIGIN` and `ALLOWED_HOSTS` from `[vars]` in `wrangler.toml`.
 

@@ -1,7 +1,7 @@
 import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CONNECT_URL, LiveBridge, NOT_PAIRED } from '../src/lib/bridge.js';
+import { LiveBridge, NOT_PAIRED } from '../src/lib/bridge.js';
 import { MCP_SERVER_VERSION } from '../src/lib/version.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -314,15 +314,16 @@ describe('live bridge', () => {
   // Server instructions and errors name the one place a user pairs a tab.
   it('instructions tell the model how a drawing reaches the user', async () => {
     bridge = new LiveBridge({ port: 0, log: () => undefined });
-    const { server } = createServerWithDeps({ bridge, log: () => undefined });
+    const { server } = createServerWithDeps({ bridge, appOrigin: 'http://127.0.0.1:43120', log: () => undefined });
     const client = new Client({ name: 'test', version: '0' });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await Promise.all([server.connect(b), client.connect(a)]);
     const instructions = client.getInstructions() ?? '';
-    expect(instructions).toContain(CONNECT_URL);
+    expect(instructions).toContain('http://127.0.0.1:43120/#/connect');
     expect(instructions).toMatch(/live on that canvas/);
     expect(instructions).toMatch(/file mode: openflow_create/);
-    expect(NOT_PAIRED).toBe('No editor is paired. Ask the user to open https://app.openflowkit.com/#/connect and press Connect, then call again; or use file mode (openflow_create, or openflow_open with a .openflow.json path).');
+    expect(NOT_PAIRED).toContain('using Connect agent');
+    expect(NOT_PAIRED).not.toContain('https://app.openflowkit.com');
   });
 });
 

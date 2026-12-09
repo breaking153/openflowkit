@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { AGENT_OPS, FRAME_PRESETS, WIDGET_KINDS } from '../lib/agent.js';
-import { CONNECT_URL, type LiveBridge } from '../lib/bridge.js';
+import type { LiveBridge } from '../lib/bridge.js';
 import { MCP_SERVER_NAME, MCP_SERVER_VERSION } from '../lib/version.js';
 
 // Shape words an agent can write inside `[...]` attributes (grammar §5.1).
@@ -42,7 +42,7 @@ const STATIC_TOOLS = [
   'whoami',
 ];
 
-export function registerDiscoveryTools(server: McpServer, bridge: Pick<LiveBridge, 'status' | 'retryPort'>): void {
+export function registerDiscoveryTools(server: McpServer, bridge: Pick<LiveBridge, 'status' | 'retryPort'>, connectUrl: string | null): void {
   server.registerTool(
     'list_diagram_node_types',
     {
@@ -84,7 +84,7 @@ export function registerDiscoveryTools(server: McpServer, bridge: Pick<LiveBridg
                 version: MCP_SERVER_VERSION,
                 localFirst: true,
                 bridge: bridge.status(),
-                modes: [`live-editor (the user pairs a tab at ${CONNECT_URL})`, 'file (.openflow.json)'],
+                modes: [connectUrl ? `live-editor (the user pairs a tab at ${connectUrl})` : 'live-editor (pair with Connect agent)', 'file (.openflow.json)'],
                 tools: [...STATIC_TOOLS, ...AGENT_OPS.map(({ name }) => name)].sort(),
                 resources: [
                   'openflowkit://docs/grammar',

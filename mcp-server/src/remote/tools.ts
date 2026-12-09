@@ -63,9 +63,11 @@ export function registerRemoteTools(server: McpServer, { appOrigin, deadlineMs =
         losses: (converted?.losses ?? []).map((loss) => `line ${loss.line}: not converted: ${loss.message}`),
       });
       const warnings = diagnostics.length + card.losses.length;
-      // structuredContent never reaches the model, so what it needs to revise the diagram goes in the text: the DSL, never the SVG.
+      // The model needs the DSL to revise the diagram and the editor URL to link to it.
       const notes = [...diagnostics.map((d) => `line ${d.line}: ${d.severity}: ${d.message}`), ...card.losses];
-      const text = [`${name}: ${card.nodes} nodes, ${card.connectors} connectors, ${warnings} warnings`, ...notes, '```', dsl.trimEnd(), '```'].join('\n');
+      const lines = [`${name}: ${card.nodes} nodes, ${card.connectors} connectors, ${warnings} warnings`, ...notes];
+      if (card.openUrl) lines.push(`[Open in OpenFlowKit](${card.openUrl})`);
+      const text = [...lines, '```', dsl.trimEnd(), '```'].join('\n');
       return { content: [{ type: 'text', text }], structuredContent: { ...card } };
     } catch (error) {
       return toolError(error instanceof Error ? error.message : String(error));

@@ -15,7 +15,6 @@
   h1 { margin: 0; font-size: 14px; font-weight: 600; }
   #meta { color: var(--muted); font-size: 12px; margin-right: auto; }
   button, select { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-  button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
   button:disabled { opacity: .5; cursor: not-allowed; }
   button:focus-visible, select:focus-visible, #stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #pages { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
@@ -57,7 +56,6 @@
   <span id="badge" title="A newer revision of this diagram is available." hidden>Earlier version</span>
   <span id="drawing" aria-hidden="true" hidden></span>
   <span id="meta"></span>
-  <button id="open" class="primary" type="button">Open in OpenFlowKit</button>
   <button id="download" type="button" hidden>Download SVG</button>
   <button id="expand" type="button" hidden>Expand</button>
 </header>
@@ -152,15 +150,6 @@
   const utf8Base64 = (text) => { let s = ''; for (const b of new TextEncoder().encode(text)) s += String.fromCharCode(b); return btoa(s); };
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-  const OPEN_URL = /^https:\/\/[^/]+\/#\/from\/dsl\?d=[A-Za-z0-9_-]+$/;
-  const DOCUMENT_URL = /^(?:https:\/\/[^/]+|http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?)\/#\/from\/document\?d=[A-Za-z0-9_-]+$/;
-  function editorUrl(sc) {
-    if (documentCard) {
-      const url = documentCard.documentUrl;
-      return typeof url === 'string' && DOCUMENT_URL.test(url) ? `${url}&p=${encodeURIComponent(sc.pageId)}` : null;
-    }
-    return typeof sc.openUrl === 'string' && OPEN_URL.test(sc.openUrl) ? sc.openUrl : null;
-  }
   function showHint(text) { const hint = $('hint'); hint.hidden = !text; hint.textContent = text; }
   const noteLines = (sc) => [
     ...(sc.diagnostics || []).map((d) => `${d.severity}${d.line ? ` (line ${d.line})` : ''}: ${d.message}`),
@@ -225,14 +214,14 @@
 
   function renderPicture(sc, documentTitle = null) {
     $('notes').hidden = true;
-    // Drawn, but the picture was not sent (too large): say so, and keep the editor link.
+    // Drawn, but the picture was not sent (too large): explain why the preview is unavailable.
     const noPreview = typeof sc.svg !== 'string' && typeof sc.noPreview === 'string' ? sc.noPreview : null;
     $('stage').hidden = noPreview !== null;
     if (typeof sc.svg !== 'string' && noPreview === null) {
       data = null;
       $('title').textContent = sc.title || 'Diagram could not be drawn';
       $('meta').textContent = '';
-      $('open').disabled = true; $('download').hidden = true;
+      $('download').hidden = true;
       img.removeAttribute('src');
       clearLive();
       showHint(noteLines(sc).join('\n') || 'The tool returned no diagram.');
@@ -243,21 +232,15 @@
     $('title').textContent = documentTitle || sc.title || 'Diagram';
     document.title = documentTitle || sc.title || 'OpenFlowKit diagram';
     $('meta').textContent = `${plural(sc.nodes ?? 0, 'node')} · ${plural(sc.connectors ?? 0, 'connector')}`;
-    const linkOk = editorUrl(sc) !== null;
-    const linkHint = documentCard
-      ? 'Use the paired canvas or import the saved .openflow.json file to edit all pages.'
-      : 'Open in OpenFlowKit is unavailable: no editor link was provided.';
     joinElection(sc);
-    $('open').disabled = !linkOk;
-    $('open').title = linkOk ? '' : linkHint;
     if (noPreview !== null) {
       $('download').hidden = true;
       img.removeAttribute('src');
       clearLive();
-      showHint(linkOk ? `${noPreview} Open it in OpenFlowKit to see it.` : documentCard ? `${noPreview} ${linkHint}` : noPreview);
+      showHint(noPreview);
       return;
     }
-    showHint(linkOk ? '' : linkHint);
+    showHint('');
     $('download').hidden = !host.download;
     const notes = noteLines(sc);
     $('notes').hidden = notes.length === 0;
@@ -557,10 +540,6 @@
   }).observe(document.body);
 
   // --- Buttons ------------------------------------------------------------------------------------
-  $('open').onclick = () => {
-    const url = data && editorUrl(data);
-    if (url) request('ui/open-link', { url }).catch(() => showHint('The host declined to open the link.'));
-  };
   // Only shown when the host advertises hostCapabilities.downloadFile (spec.types.ts, McpUiDownloadFileRequest).
   $('download').onclick = () => {
     if (!data) return;

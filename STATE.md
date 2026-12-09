@@ -25,7 +25,7 @@ smoke the MCP Worker, push `mcp-vX.Y.Z` (registry), then the app tag `vX.Y.Z` (i
 - DSL families, Mermaid / Structurizr / D2 / Excalidraw import, headless ELK, exports, encrypted share links.
 - Agents: one op registry for MCP, CLI, WebMCP, in-app assistant, PR Action, Claude Code / Codex plugins.
 - Comment threads: pins on the canvas, the Threads panel, agent tools, and persistence in `.openflow.json`.
-- `show_document` shows named pages in one card and opens the whole document on the selected page (Codex, 2026-12-05).
+- Local MCP document cards preview pages in place. The skill delivers the full editor link separately (2026-12-09).
 
 ## Known ceilings (`// ponytail:` in code)
 - Whole SVG re-emitted per export; GIF 256 colours ≤ 20 fps; headless layout 1000 shapes / 400 connections.

@@ -22,12 +22,8 @@ import {
   isAllowedBridgeOrigin, isBridgeClientInfo, type BridgeClientInfo, type BridgeHealth, type BridgeRequest,
 } from './agent.js';
 import { MCP_SERVER_NAME, MCP_SERVER_VERSION } from './version.js';
-import { DEFAULT_APP_ORIGIN } from './openLink.js';
-
-/** The app's page that opens Connect agent: what a user without a paired editor is sent to. */
-export const CONNECT_URL = `${DEFAULT_APP_ORIGIN}/#/connect`;
 /** The one line every tool says when it needed an editor and none is paired. */
-export const NOT_PAIRED = `No editor is paired. Ask the user to open ${CONNECT_URL} and press Connect, then call again; or use file mode (openflow_create, or openflow_open with a .openflow.json path).`;
+export const NOT_PAIRED = 'No editor is paired. Pair your OpenFlowKit editor using Connect agent, or use file mode (openflow_create, or openflow_open with a .openflow.json path).';
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
 const EDITOR_GONE = 'The editor tab was closed or reloaded. Reopen it and press Connect.';

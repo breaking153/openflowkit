@@ -22,4 +22,9 @@ describe('openLink', () => {
     expect(documentOpenUrl(largePayload)).toBeNull();
     expect(documentOpenUrl('a'.repeat(1024 * 1024 + 1))).toBeNull();
   });
+
+  it('leaves editor URLs unavailable when the local editor cannot start', () => {
+    expect(openUrl('A -> B', null)).toBeNull();
+    expect(documentOpenUrl('{}', null)).toBeNull();
+  });
 });

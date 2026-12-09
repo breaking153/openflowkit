@@ -86,8 +86,22 @@ it('keeps the selected page when an earlier preview arrives late', async () => {
   card.send({ id: request.id!, result: { structuredContent: { ...CARD, pageId: 'p2', title: 'Control' } } });
   await wait(0);
   expect((card.$('img') as HTMLImageElement).alt).toBe('Sequence');
-  card.$('open').click();
-  expect(card.calls('ui/open-link').at(-1)?.params).toEqual({ url: documentUrl + '&p=p3' });
+  expect(card.$('open') === null).toBe(true);
+});
+
+it('keeps the document card in preview mode even when it includes editor links', async () => {
+  const card = await mount({ experimental: { 'openai/message': {} }, message: { text: {} } });
+  const documentUrl = 'http://127.0.0.1:43120/#/from/document?d=xyz';
+  card.result({
+    title: 'Checkout design', documentId: 'doc', mode: 'file', pageId: 'p1', documentUrl, openUrl: CARD.openUrl,
+    pages: [{ pageId: 'p1', name: 'Ownership' }, { pageId: 'request:flow', name: 'Control' }],
+    previews: [{ ...CARD, pageId: 'p1' }, { ...CARD, pageId: 'request:flow', title: 'Control' }],
+  });
+  card.$('next-page').click();
+  expect((card.$('img') as HTMLImageElement).alt).toBe('Control');
+  expect(card.$('open') === null).toBe(true);
+  expect(card.calls('ui/open-link')).toHaveLength(0);
+  expect(card.calls('ui/message')).toHaveLength(0);
 });
 
 describe('viewer: drawing while the model writes', () => {

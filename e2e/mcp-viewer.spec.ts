@@ -24,7 +24,7 @@ window.addEventListener('message', (e) => {
     if (!ok || window.refuseInit) send({ id: m.id, error: { code: -32602, message: 'Invalid params' } });
     else send({ id: m.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'fake', version: '1' }, hostCapabilities: window.caps, hostContext: window.ctx } });
   } else if (m.method === 'ui/notifications/initialized') send({ method: 'ui/notifications/tool-result', params: { content: [], structuredContent: window.result } });
-  else if (m.method === 'ui/open-link' || m.method === 'ui/request-display-mode') send({ id: m.id, result: m.method === 'ui/open-link' ? {} : { mode: m.params.mode } });
+  else if (m.method === 'ui/request-display-mode') send({ id: m.id, result: { mode: m.params.mode } });
 });
 </script></body>`;
 
@@ -40,7 +40,7 @@ async function openHost(page: Page, result: object, ctx: object = { theme: 'ligh
 const sent = (page: Page, method: string) => page.evaluate((m) => (window as unknown as { log: { method?: string; params?: unknown }[] }).log.filter((x) => x.method === m), method);
 const base = { title: 'Checkout', svg: SVG, dsl: 'flowchart\nA -> B', nodes: 2, connectors: 1, diagnostics: [], losses: [] };
 
-test('the viewer renders, zooms and opens the editor link @gate', async ({ page }) => {
+test('the viewer renders and zooms without an editor button @gate', async ({ page }) => {
   const viewer = await openHost(page, { ...base, openUrl: OPEN_URL, losses: ['gradients'] });
   await expect(viewer.getByRole('heading', { name: 'Checkout' })).toBeVisible();
   await expect(viewer.getByText('2 nodes · 1 connector')).toBeVisible();
@@ -61,17 +61,8 @@ test('the viewer renders, zooms and opens the editor link @gate', async ({ page 
   await expect.poll(() => img.evaluate((el) => el.style.transform)).not.toBe(zoomed);
   await viewer.getByText('1 note about this diagram').click();
   await expect(viewer.getByText('Not drawn: gradients')).toBeVisible();
-  await viewer.getByRole('button', { name: 'Open in OpenFlowKit' }).click();
-  await expect.poll(async () => (await sent(page, 'ui/open-link')).map((m) => m.params)).toEqual([{ url: OPEN_URL }]);
+  await expect(viewer.getByRole('button', { name: 'Open in OpenFlowKit' })).toHaveCount(0);
   await expect(viewer.getByRole('button', { name: 'Expand' })).toBeHidden();
-});
-
-test('no link disables Open in OpenFlowKit and says why @gate', async ({ page }) => {
-  const viewer = await openHost(page, { ...base, openUrl: null });
-  const open = viewer.getByRole('button', { name: 'Open in OpenFlowKit' });
-  await expect(open).toBeDisabled();
-  await expect(viewer.getByText(/no editor link was provided/)).toBeVisible();
-  expect(await sent(page, 'ui/open-link')).toHaveLength(0);
 });
 
 test('Expand appears only when fullscreen is offered, and follows the dark theme @gate', async ({ page }) => {
@@ -90,12 +81,6 @@ test('a failed initialize shows an error instead of a blank view @gate', async (
 test('an error result without an SVG lists its diagnostics @gate', async ({ page }) => {
   const viewer = await openHost(page, { title: 'Broken', diagnostics: [{ severity: 'error', line: 3, message: 'Unknown shape "blob"' }], losses: [], openUrl: null });
   await expect(viewer.getByRole('status')).toContainText('error (line 3): Unknown shape "blob"');
-  await expect(viewer.getByRole('button', { name: 'Open in OpenFlowKit' })).toBeDisabled();
-});
-
-test('a link that is not an OpenFlowKit DSL link keeps Open disabled @gate', async ({ page }) => {
-  const viewer = await openHost(page, { ...base, openUrl: 'javascript:alert(1)' });
-  await expect(viewer.getByRole('button', { name: 'Open in OpenFlowKit' })).toBeDisabled();
 });
 
 test('Download SVG uses ui/download-file when the host offers it @gate', async ({ page }) => {
@@ -106,19 +91,17 @@ test('Download SVG uses ui/download-file when the host offers it @gate', async (
   ]);
 });
 
-test('a diagram too large to preview keeps Open in OpenFlowKit and says why @gate', async ({ page }) => {
+test('a diagram too large to preview explains why @gate', async ({ page }) => {
   const { svg: _svg, ...noSvg } = base;
   const viewer = await openHost(page, { ...noSvg, openUrl: OPEN_URL, noPreview: 'The picture is 1400 KB, too large to show here.' }, undefined, { caps: { downloadFile: {} } });
   await expect(viewer.getByRole('heading', { name: 'Checkout' })).toBeVisible();
   await expect(viewer.getByText('2 nodes · 1 connector')).toBeVisible();
-  await expect(viewer.getByRole('status')).toHaveText('The picture is 1400 KB, too large to show here. Open it in OpenFlowKit to see it.');
+  await expect(viewer.getByRole('status')).toHaveText('The picture is 1400 KB, too large to show here.');
   await expect(viewer.locator('#stage')).toBeHidden();
   await expect(viewer.getByRole('button', { name: 'Download SVG' })).toBeHidden();
-  await viewer.getByRole('button', { name: 'Open in OpenFlowKit' }).click();
-  await expect.poll(async () => (await sent(page, 'ui/open-link')).map((m) => m.params)).toEqual([{ url: OPEN_URL }]);
 });
 
-test('a multi-page MCP card opens the same editable document on the selected page @gate', async ({ page, baseURL, context }) => {
+test('a multi-page MCP card previews pages with a separate full document link @gate', async ({ page, baseURL, context }) => {
   const previews = [
     { ...base, pageId: 'first', title: 'System components' },
     { ...base, pageId: 'second', title: 'Request sequence' },
@@ -129,37 +112,40 @@ test('a multi-page MCP card opens the same editable document on the selected pag
   const payload = deflateRawSync(JSON.stringify({ ...document, pages })).toString('base64url');
   const documentUrl = `${baseURL}/#/from/document?d=${payload}`;
   const viewer = await openHost(page, {
-    documentId: 'demo', title: 'Test document', mode: 'file', pageId: 'first', documentUrl,
+    documentId: 'demo', title: 'Test document', mode: 'file', pageId: 'first', documentUrl, openUrl: OPEN_URL,
     pages: previews.map(({ pageId, title }) => ({ pageId, name: title })), previews,
-  });
+  }, undefined, { caps: { experimental: { 'openai/message': {} }, message: { text: {} } } });
   const picker = viewer.getByRole('combobox', { name: 'Page' });
   const next = viewer.getByRole('button', { name: 'Next page' });
   await next.focus();
   await next.press('Enter');
   await expect(picker).toHaveValue('second');
   await expect(viewer.getByAltText('Request sequence')).toBeVisible();
-  const editor = await context.newPage();
-  let openedDocument: string | undefined;
-  for (const [index, target] of [previews[1]!, previews[2]!].entries()) {
+  for (const target of [previews[1]!, previews[2]!]) {
     await picker.selectOption(target.pageId);
-    const url = `${documentUrl}&p=${target.pageId}`;
-    await viewer.getByRole('button', { name: 'Open in OpenFlowKit' }).click();
-    await expect.poll(async () => (await sent(page, 'ui/open-link'))[index]?.params).toEqual({ url });
-    await editor.goto(url);
-    await expect(editor).toHaveURL(/#\/d\//);
-    openedDocument ??= editor.url();
-    expect(editor.url()).toBe(openedDocument);
-    await expect(editor.getByRole('button', { name: `Pages (current: ${target.title})` })).toHaveText('3 pages');
-    if (index === 0) {
-      await editor.getByRole('button', { name: 'Test document', exact: true }).click();
-      const title = editor.getByRole('textbox', { name: 'Diagram title' });
-      await title.fill('Edited document');
-      await title.press('Enter');
-      await expect(editor.getByRole('button', { name: 'Edited document' })).toBeVisible();
-      await expect(editor.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
-      await editor.getByRole('button', { name: 'Pages (current: Request sequence)' }).click();
-      for (const other of previews) await expect(editor.getByText(other.title, { exact: true })).toBeVisible();
-    }
+    await expect(viewer.getByAltText(target.title)).toBeVisible();
+    await expect(viewer.getByRole('button', { name: 'Open in OpenFlowKit' })).toHaveCount(0);
   }
+  expect(await sent(page, 'ui/open-link')).toHaveLength(0);
+  expect(await sent(page, 'ui/message')).toHaveLength(0);
+
+  const editor = await context.newPage();
+  await editor.goto(documentUrl);
+  await expect(editor).toHaveURL(/#\/d\//);
+  const openedDocument = editor.url();
+  const editorPages = editor.getByRole('button', { name: 'Pages (current: System components)' });
+  await expect(editorPages).toHaveText('3 pages');
+  await editorPages.click();
+  for (const other of previews) await expect(editor.getByText(other.title, { exact: true })).toBeVisible();
+  await editor.keyboard.press('Escape');
+
+  await editor.getByRole('button', { name: 'Test document', exact: true }).click();
+  const title = editor.getByRole('textbox', { name: 'Diagram title' });
+  await title.fill('Edited document');
+  await title.press('Enter');
+  await expect(editor.getByRole('button', { name: 'Edited document' })).toBeVisible();
+  await expect(editor.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+  await editor.goto(documentUrl);
+  await expect(editor).toHaveURL(openedDocument);
   await expect(editor.getByRole('button', { name: 'Edited document' })).toBeVisible();
 });
